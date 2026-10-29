@@ -95,13 +95,10 @@ def _rank(item: dict[str, Any]) -> float:
         return 0.0
 
 
-def dedupe_by_event(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """One row per event: the best-quality copy, carrying every source.
-
-    Input order is the ranking order, so ties keep the higher-ranked row. The
-    representative gains ``sources`` (deduped source labels) and ``copy_count``
-    so a caller can tell corroboration from repetition.
-    """
+def _collect_events(
+    items: list[dict[str, Any]],
+) -> tuple[dict[str, dict[str, Any]], dict[str, list[str]], dict[str, int], list[str]]:
+    """Group rows by event: best row per event, sources, counts, first-seen order."""
     best: dict[str, dict[str, Any]] = {}
     sources: dict[str, list[str]] = {}
     counts: dict[str, int] = {}
@@ -120,7 +117,17 @@ def dedupe_by_event(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
             order.append(event)
         elif _rank(item) > _rank(current):
             best[event] = item
+    return best, sources, counts, order
 
+
+def dedupe_by_event(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One row per event: the best-quality copy, carrying every source.
+
+    Input order is the ranking order, so ties keep the higher-ranked row. The
+    representative gains ``sources`` (deduped source labels) and ``copy_count``
+    so a caller can tell corroboration from repetition.
+    """
+    best, sources, counts, order = _collect_events(items)
     out: list[dict[str, Any]] = []
     for event in order:
         row = best[event]

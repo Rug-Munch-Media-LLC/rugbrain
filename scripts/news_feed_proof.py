@@ -25,8 +25,8 @@ import urllib.request
 from typing import Any
 
 from rugbrain.news_content_gate import assess_content
-from rugbrain.news_qdrant_read import post, vector_name
 from rugbrain.news_feed_query import SOURCE_COLLECTIONS, select_feed_rows
+from rugbrain.news_qdrant_read import post, vector_name
 
 QDRANT = os.getenv("QDRANT_URL", "http://127.0.0.1:6334")
 EMBED = os.getenv("EMBEDDER_URL", "http://127.0.0.1:8004/v1").rstrip("/")

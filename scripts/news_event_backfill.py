@@ -44,16 +44,37 @@ def _event_of(point: dict[str, Any]) -> str:
     return event_id_for(title, str(meta.get("summary") or meta.get("description") or ""))
 
 
+def _plan_page(points: list[dict[str, Any]], limit: int) -> dict[str, list[str]]:
+    """event_id -> point ids for the rows on this page that lack one."""
+    batch: dict[str, list[str]] = {}
+    seen = 0
+    for point in points:
+        if seen >= limit:
+            break
+        event = _event_of(point)
+        if event:
+            batch.setdefault(event, []).append(str(point["id"]))
+            seen += 1
+    return batch
+
+
+def _write_page(collection: str, batch: dict[str, list[str]]) -> int:
+    """set_payload for one page — payload only, never a vector write."""
+    written = 0
+    for event, ids in batch.items():
+        post(
+            f"/collections/{collection}/points/payload?wait=true",
+            {"payload": {"event_id": event}, "points": ids},
+        )
+        written += len(ids)
+    return written
+
+
 def backfill(collection: str, apply: bool, limit: int) -> dict[str, Any]:
     """Report (and optionally write) missing ``event_id`` values."""
     stats: dict[str, Any] = {
-        "collection": collection,
-        "scanned": 0,
-        "missing": 0,
-        "written": 0,
-        "distinct_events": 0,
-        "applied": apply,
-        "limit": limit,
+        "collection": collection, "scanned": 0, "missing": 0, "written": 0,
+        "distinct_events": 0, "applied": apply, "limit": limit,
     }
     distinct: set[str] = set()
     offset: Any = None
@@ -64,22 +85,10 @@ def backfill(collection: str, apply: bool, limit: int) -> dict[str, Any]:
         result = post(f"/collections/{collection}/points/scroll", body)["result"]
         points = result["points"]
         stats["scanned"] += len(points)
-        batch: dict[str, list[str]] = {}
-        for point in points:
-            event = _event_of(point)
-            if not event:
-                continue
-            stats["missing"] += 1
-            batch.setdefault(event, []).append(str(point["id"]))
-            if stats["missing"] >= limit:
-                break
+        batch = _plan_page(points, limit - stats["missing"])
+        stats["missing"] += sum(len(ids) for ids in batch.values())
         if apply:
-            for event, ids in batch.items():
-                post(
-                    f"/collections/{collection}/points/payload?wait=true",
-                    {"payload": {"event_id": event}, "points": ids},
-                )
-                stats["written"] += len(ids)
+            stats["written"] += _write_page(collection, batch)
         distinct |= set(batch)
         offset = result.get("next_page_offset")
         if not points or offset is None:

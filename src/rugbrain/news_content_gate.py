@@ -37,7 +37,7 @@ Two tests that looked obvious were rejected by measurement:
 from __future__ import annotations
 
 import re
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 __all__ = [
     "CODE_MARKERS",
@@ -135,6 +135,36 @@ def _code_ratio(text: str) -> float:
     return round(100.0 * len(_CODE_CHARS.findall(text)) / len(text), 2)
 
 
+def _marker_hit(text: str) -> str:
+    """First serialized-DOM/CSS marker in *text*, or ``""``."""
+    lowered = text.lower()
+    for marker in CODE_MARKERS:
+        if marker in lowered:
+            return marker
+    return ""
+
+
+def _judge(verdict: Any, tokens: list[str], prose: int, code_ratio: float) -> ContentVerdict:
+    """Ordered checks; the first failure names the reason.
+
+    Split from :func:`assess_content` to keep each function's branching under
+    the complexity ceiling — the ORDER matters (a chrome marker is a stronger
+    signal than a low prose count) and reads better as one list.
+    """
+    if not tokens:
+        return verdict(False, "empty")
+    if prose < MIN_PROSE_CHARS:
+        return verdict(False, "under_prose_floor")
+    if code_ratio > MAX_CODE_RATIO:
+        return verdict(False, "code_density")
+    plain_ratio, digit_ratio = _ratios(tokens)
+    if plain_ratio < MIN_PLAIN_RATIO:
+        return verdict(False, "not_prose:word_ratio")
+    if digit_ratio > MAX_DIGIT_RATIO:
+        return verdict(False, "table_dump:digit_ratio")
+    return verdict(True, "ok")
+
+
 def assess_content(text: str, *, source: str = "") -> ContentVerdict:
     """Judge one extracted document. ``ok=False`` means do not embed it.
 
@@ -143,26 +173,18 @@ def assess_content(text: str, *, source: str = "") -> ContentVerdict:
     """
     del source
     stripped = _TAG.sub(" ", " ".join(str(text or "").split()))
-    chars = len(stripped)
-    prose = sum(1 for ch in stripped if ch.isalpha() or ch.isspace())
     tokens = stripped.split()
     plain_ratio, digit_ratio = _ratios(tokens)
     code_ratio = _code_ratio(stripped)
 
     def verdict(ok: bool, reason: str) -> ContentVerdict:
-        return ContentVerdict(ok, reason, chars, prose, plain_ratio, digit_ratio, code_ratio)
+        return ContentVerdict(
+            ok, reason, len(stripped), sum(1 for ch in stripped if ch.isalpha() or ch.isspace()),
+            plain_ratio, digit_ratio, code_ratio,
+        )
 
-    for marker in CODE_MARKERS:
-        if marker in stripped.lower():
-            return verdict(False, f"chrome_marker:{marker}")
-    if not tokens:
-        return verdict(False, "empty")
-    if prose < MIN_PROSE_CHARS:
-        return verdict(False, "under_prose_floor")
-    if code_ratio > MAX_CODE_RATIO:
-        return verdict(False, "code_density")
-    if plain_ratio < MIN_PLAIN_RATIO:
-        return verdict(False, "not_prose:word_ratio")
-    if digit_ratio > MAX_DIGIT_RATIO:
-        return verdict(False, "table_dump:digit_ratio")
-    return verdict(True, "ok")
+    marker = _marker_hit(stripped)
+    if marker:
+        return verdict(False, f"chrome_marker:{marker}")
+    prose = sum(1 for ch in stripped if ch.isalpha() or ch.isspace())
+    return _judge(verdict, tokens, prose, code_ratio)

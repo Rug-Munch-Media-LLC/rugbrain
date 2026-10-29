@@ -26,30 +26,30 @@ from rugbrain.news_qdrant_read import doc_text, scroll, title_lede, vectors
 SERVED = ("podcast_episodes", "newsletters", "news_articles_8b")
 
 
-def _ground_truth(norm: dict[str, str]) -> tuple[list[frozenset[str]], set[frozenset[str]]]:
-    """(identical pairs, one-token-rewrite pairs) — computed from text alone."""
+def _identical_pairs(norm: dict[str, str]) -> list[frozenset[str]]:
+    """Ground truth 1: same normalised title+lede."""
     buckets: dict[str, list[str]] = collections.defaultdict(list)
     for pid, text in norm.items():
         if text:
             buckets[text].append(pid)
-    identical = [frozenset(p) for ids in buckets.values() for p in combinations(ids, 2)]
+    return [frozenset(p) for ids in buckets.values() for p in combinations(ids, 2)]
 
+
+def _one_token_pairs(norm: dict[str, str]) -> list[frozenset[str]]:
+    """Ground truth 2: titles differing by exactly one token (a one-word rewrite)."""
     tokens = {pid: set(text.split()) for pid, text in norm.items() if text}
     by_token: dict[str, set[str]] = collections.defaultdict(set)
     for pid, toks in tokens.items():
         for tok in toks:
             by_token[tok].add(pid)
-    one: set[frozenset[str]] = set()
+    pairs: set[frozenset[str]] = set()
     for pid, toks in tokens.items():
         for tok in toks:
             for other in by_token[tok]:
-                if (
-                    other != pid
-                    and len(tokens[other]) == len(toks)
-                    and len(toks - tokens[other]) == 1
-                ):
-                    one.add(frozenset((pid, other)))
-    return identical, one
+                rival = tokens[other]
+                if other != pid and len(rival) == len(toks) and len(toks - rival) == 1:
+                    pairs.add(frozenset((pid, other)))
+    return list(pairs)
 
 
 def _candidates(kept: list[dict[str, Any]], norm: dict[str, str]) -> set[frozenset[str]]:
@@ -99,7 +99,8 @@ def main() -> None:
         points.extend(scroll(col))
     kept = [p for p in points if assess_content(doc_text(p)).ok]
     norm = {str(p["id"]): normalize_for_dedupe(*title_lede(p)) for p in kept}
-    identical, one_token = _ground_truth(norm)
+    identical = _identical_pairs(norm)
+    one_token = _one_token_pairs(norm)
     candidates = _candidates(kept, norm)
     print(
         json.dumps(
@@ -108,8 +109,8 @@ def main() -> None:
                 "kept": len(kept),
                 "lsh_candidate_pairs": len(candidates),
                 "identical": _measured(identical, candidates),
-                "one_token": _measured(list(one_token), candidates),
-                "one_token_confirm": _confirm_rate(list(one_token), kept),
+                "one_token": _measured(one_token, candidates),
+                "one_token_confirm": _confirm_rate(one_token, kept),
                 "confirm_threshold": CONFIRM_COSINE,
             },
             indent=2,

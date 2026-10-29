@@ -56,10 +56,8 @@ from typing import Any
 import asyncpg
 import httpx
 
-from rugbrain.near_dup import NearDuplicateIndex
-from rugbrain.news_content_gate import assess_content
-from rugbrain.news_event_id import event_id_for
 from rugbrain.news_filter import is_noise_article
+from rugbrain.news_ingest_identity import EventResolver, gate_reason
 
 logger = logging.getLogger("news_to_rag")
 
@@ -291,136 +289,15 @@ async def _resolve_and_connect() -> tuple[asyncpg.Connection, str, str]:
 
 
 async def purge_orphans() -> dict[str, Any]:
-    """Delete Qdrant ``news`` (alias of ``news_v2``) points with no news_items row.
+    """Purge news points with no ``news_items`` row.
 
-    Two orphan classes are removed:
-      1. Legacy "story aggregation" points that carry no ``metadata.news_id``
-         at all (pre-pipeline schema).
-      2. Points whose ``metadata.news_id`` no longer exists in Postgres
-         ``news_items`` (rows pruned/never committed).
-
-    Runs under the same lockfile as the ingest pipeline so a purge never
-    races an embed run. Deleting via the ``news`` alias hits the same
-    underlying ``news_v2`` collection the pipeline writes to.
+    Delegated to ``rugbrain.news_purge`` — the block lived here and made this
+    script 690 lines; the migration is mechanical (same lockfile, same
+    explicit-id deletes) and keeps this file shrink-only.
     """
-    lock = await asyncio.to_thread(open, LOCK_PATH, "w")
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        logger.warning("lock_held_skipping (another news_to_rag run in progress)")
-        return {"status": "skipped", "reason": "lock_held"}
+    from rugbrain.news_purge import purge_orphans as _purge
 
-    conn, qdrant_base, __base = await _resolve_and_connect()
-    stats: dict[str, Any] = {
-        "points_scanned": 0,
-        "legacy_no_news_id": 0,
-        "missing_from_db": 0,
-        "points_deleted": 0,
-        "errors": 0,
-    }
-
-    try:
-        async with httpx.AsyncClient(timeout=60.0) as client:
-            # 1. Scroll every point id + its metadata.news_id (payload only,
-            #    no vectors — cheap).
-            news_id_by_point: dict[str, str | None] = {}
-            next_offset: object = None
-            while True:
-                scroll_payload: dict[str, Any] = {
-                    "limit": 1000,
-                    "with_payload": ["metadata"],
-                    "with_vector": False,
-                }
-                if next_offset is not None:
-                    scroll_payload["offset"] = next_offset
-                r = await client.post(
-                    f"{qdrant_base}/collections/{QDRANT_COLLECTION}/points/scroll",
-                    json=scroll_payload,
-                )
-                if r.status_code != 200:
-                    stats["errors"] += 1
-                    logger.warning(
-                        "qdrant_scroll_failed status=%d body=%s", r.status_code, r.text[:300]
-                    )
-                    break
-                result = r.json().get("result", {})
-                points = result.get("points", [])
-                stats["points_scanned"] += len(points)
-                for p in points:
-                    metadata = (p.get("payload") or {}).get("metadata") or {}
-                    news_id = metadata.get("news_id")
-                    news_id_by_point[str(p["id"])] = news_id if isinstance(news_id, str) else None
-                next_offset = result.get("next_page_offset")
-                if not points or next_offset is None:
-                    break
-
-            if not news_id_by_point:
-                logger.info("purge_orphans: no points to inspect")
-                return stats
-
-            # 2. Find which news_ids actually exist in Postgres (batched).
-            news_ids = sorted({n for n in news_id_by_point.values() if n is not None})
-            existing: set[str] = set()
-            for i in range(0, len(news_ids), 500):
-                chunk = news_ids[i : i + 500]
-                rows = await conn.fetch(
-                    "SELECT news_id FROM news_items WHERE news_id = ANY($1::text[])",
-                    chunk,
-                )
-                existing.update(r["news_id"] for r in rows)
-
-            # 3. Classify orphans.
-            legacy_ids = [pid for pid, nid in news_id_by_point.items() if nid is None]
-            missing_ids = [
-                pid
-                for pid, nid in news_id_by_point.items()
-                if nid is not None and nid not in existing
-            ]
-            orphan_ids = legacy_ids + missing_ids
-            stats["legacy_no_news_id"] = len(legacy_ids)
-            stats["missing_from_db"] = len(missing_ids)
-            logger.info(
-                "purge_orphans scanned=%d legacy_no_news_id=%d missing_from_db=%d total_orphans=%d",
-                len(news_id_by_point),
-                len(legacy_ids),
-                len(missing_ids),
-                len(orphan_ids),
-            )
-
-            # 4. Delete in batches.
-            for i in range(0, len(orphan_ids), 1000):
-                batch = orphan_ids[i : i + 1000]
-                r = await client.post(
-                    f"{qdrant_base}/collections/{QDRANT_COLLECTION}/points/delete",
-                    json={"points": batch},
-                )
-                if r.status_code in (200, 201):
-                    stats["points_deleted"] += len(batch)
-                    logger.info(
-                        "purge_orphans_deleted batch=%d total_deleted=%d",
-                        len(batch),
-                        stats["points_deleted"],
-                    )
-                else:
-                    stats["errors"] += 1
-                    logger.warning(
-                        "qdrant_delete_failed status=%d body=%s", r.status_code, r.text[:300]
-                    )
-
-        await conn.execute("COMMIT")
-    finally:
-        await conn.close()
-        lock.close()
-
-    logger.info(
-        "purge_orphans complete: scanned=%d legacy_no_news_id=%d missing_from_db=%d deleted=%d errors=%d",
-        stats["points_scanned"],
-        stats["legacy_no_news_id"],
-        stats["missing_from_db"],
-        stats["points_deleted"],
-        stats["errors"],
-    )
-    return stats
+    return await _purge(_resolve_and_connect, QDRANT_COLLECTION, LOCK_PATH)
 
 
 async def run(
@@ -513,14 +390,16 @@ async def run(
                         ],
                     )
                 )
-                verdict = assess_content(text)
-                if not verdict.ok:
+                reason = gate_reason(
+                    article.get("title"), article.get("summary"), article.get("body_markdown")
+                )
+                if reason:
                     stats["skipped_chrome"] = stats.get("skipped_chrome", 0) + 1
                     await conn.execute(
                         "UPDATE news_items SET rag_excluded=true, rag_exclusion_reason=$2 "
                         "WHERE news_id=$1",
                         article["news_id"],
-                        f"content_gate:{verdict.reason}"[:120],
+                        reason[:120],
                     )
                     continue
                 chunks = _chunk_text(text)
@@ -561,20 +440,10 @@ async def run(
                 for item, vec in zip(batch, vecs, strict=True):
                     item[3] = vec
 
-            # In-run duplicate guard on the vectors we already computed: no
-            # second embed call, and an item that crosses the threshold keeps
-            # its source instead of being dropped — it inherits the event id
-            # of the copy it matched, which is what makes retrieval return one
-            # row with N sources. Cross-RUN (cross-day) recall is the MinHash
-            # stage (rugbrain.news_dedupe) plus the event_id backfill; this
-            # window cannot see yesterday by construction.
-            near_dup = NearDuplicateIndex(
-                embedder=None,
-                threshold=float(os.getenv("NEWS_NEAR_DUP_THRESHOLD", "0.88")),
-                window=8192,
-                ttl_s=6 * 3600.0,
-            )
-            event_by_news: dict[str, str] = {}
+            # In-run duplicate guard + event identity on the vectors we
+            # already computed (no second embed). Cross-RUN recall is the
+            # MinHash stage (rugbrain.news_dedupe) plus the event_id backfill.
+            resolver = EventResolver()
             stats["near_dup_hits"] = 0
 
             # Group completed vectors by article and upsert
@@ -584,15 +453,13 @@ async def run(
                     (item[3] for item in work if item[0]["news_id"] == news_id and item[3]),
                     None,
                 )
-                event_id = event_id_for(
-                    str(article.get("title") or ""), str(article.get("summary") or "")
+                event_id = resolver.resolve(
+                    news_id,
+                    article.get("title"),
+                    article.get("summary"),
+                    first_vec,
                 )
-                if first_vec is not None:
-                    is_dup, _sim, matched = near_dup.check_and_add_vector(news_id, first_vec)
-                    if is_dup:
-                        stats["near_dup_hits"] += 1
-                        event_id = event_by_news.get(matched, event_id)
-                event_by_news[news_id] = event_id
+                stats["near_dup_hits"] = resolver.hits
                 if is_noise_article(article):
                     stats["skipped_noise"] = stats.get("skipped_noise", 0) + 1
                     await conn.execute(
