@@ -11,13 +11,13 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from rugbrain.ingest_sources import fetch_state, github, github_auth  # noqa: E402
-from rugbrain.ingest_sources.github import list_repo_files  # noqa: E402
-from rugbrain.qdrant_store.client_contract import (  # noqa: E402
+from rugbrain.ingest_sources import fetch_state, github, github_auth
+from rugbrain.ingest_sources.github import list_repo_files
+from rugbrain.qdrant_store.client_contract import (
     QdrantClientContractViolation,
     require_qdrant_http_client,
 )
-from rugbrain.qdrant_store.write_guard import slot_accepts  # noqa: E402
+from rugbrain.qdrant_store.write_guard import slot_accepts
 
 
 class FakeQdrantClient:

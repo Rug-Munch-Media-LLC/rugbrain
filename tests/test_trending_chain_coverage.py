@@ -62,7 +62,7 @@ def test_every_chain_is_rankable_or_declares_its_gap(chains):
 
 def test_entries_are_well_formed_and_flagged_supported(chains):
     for chain in chains:
-        assert REQUIRED_KEYS <= set(chain), f"{chain.get('name')}: missing keys"
+        assert set(chain) >= REQUIRED_KEYS, f"{chain.get('name')}: missing keys"
         assert chain["supported"] is True
         assert chain["caip2"], f"{chain['name']}: empty caip2"
         assert chain["native"], f"{chain['name']}: empty native"
@@ -84,7 +84,7 @@ def test_aliases_and_caip2_are_unique(chains):
 def test_engine_resolved_chains_are_all_covered(chains):
     """The engine's own registry is a subset we must never lose."""
     names = {c["name"] for c in chains}
-    assert ENGINE_REGISTRY <= names, f"engine chains dropped: {sorted(ENGINE_REGISTRY - names)}"
+    assert names >= ENGINE_REGISTRY, f"engine chains dropped: {sorted(ENGINE_REGISTRY - names)}"
 
 
 def test_names_resolve_through_alias_table(chains):
