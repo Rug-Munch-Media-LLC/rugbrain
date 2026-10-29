@@ -79,23 +79,40 @@ class NearDuplicateIndex:
             return False, 0.0
         if not vec:
             return False, 0.0
+        is_dup, sim, _matched = self.check_and_add_vector(key, vec)
+        return is_dup, sim
 
+    def check_and_add_vector(self, key: str, vec: list[float]) -> tuple[bool, float, str]:
+        """Check an ALREADY-COMPUTED vector; add it if not a duplicate.
+
+        The news write path embeds for the upsert anyway, so re-embedding to
+        dedupe would double the corpus-lane cost of every row. This is the
+        seam that lets the same index guard a path that owns its vectors.
+
+        Returns ``(is_duplicate, max_similarity, matched_key)``. ``matched_key``
+        is the window entry that crossed the threshold (``""`` when none), so
+        the caller can inherit that row's ``event_id`` instead of dropping a
+        genuinely independent second source of the same story.
+        """
+        if not vec:
+            return False, 0.0, ""
         now = time.monotonic()
         self._evict(now)
 
         max_sim = 0.0
-        for existing_vec, _ts in self._store.values():
+        matched = ""
+        for existing_key, (existing_vec, _ts) in self._store.items():
             sim = self._cosine(vec, existing_vec)
             if sim > max_sim:
-                max_sim = sim
+                max_sim, matched = sim, existing_key
 
         if max_sim >= self.threshold:
             self.duplicates_seen += 1
-            return True, round(max_sim, 4)
+            return True, round(max_sim, 4), matched
 
         self._store[key] = (vec, now)
         self._store.move_to_end(key)
-        return False, round(max_sim, 4)
+        return False, round(max_sim, 4), ""
 
     def stats(self) -> dict[str, Any]:
         return {

@@ -56,6 +56,9 @@ from typing import Any
 import asyncpg
 import httpx
 
+from rugbrain.near_dup import NearDuplicateIndex
+from rugbrain.news_content_gate import assess_content
+from rugbrain.news_event_id import event_id_for
 from rugbrain.news_filter import is_noise_article
 
 logger = logging.getLogger("news_to_rag")
@@ -488,6 +491,14 @@ async def run(
             # embed batches spanning multiple articles (input arrays
             # amortize per-call overhead — 16 chunks/call is ~4x faster than
             # one tiny call per article).
+            #
+            # THE CONTENT GATE RUNS HERE, before any embed call. Chrome that
+            # reaches this loop has already cost a Qdrant point: measured
+            # 2026-10-29, 5 of the 24 rows a generic feed query returned were
+            # scraped page chrome (@font-face CSS, svg-path dumps, nav+ticker).
+            # Rejecting on extracted text keeps those vectors out of the lane
+            # entirely, and the row is marked in Postgres so it is not retried
+            # on every run.
             articles: list[tuple[dict[str, Any], list[str]]] = []
             total_chunks = 0
             for row in rows:
@@ -502,6 +513,16 @@ async def run(
                         ],
                     )
                 )
+                verdict = assess_content(text)
+                if not verdict.ok:
+                    stats["skipped_chrome"] = stats.get("skipped_chrome", 0) + 1
+                    await conn.execute(
+                        "UPDATE news_items SET rag_excluded=true, rag_exclusion_reason=$2 "
+                        "WHERE news_id=$1",
+                        article["news_id"],
+                        f"content_gate:{verdict.reason}"[:120],
+                    )
+                    continue
                 chunks = _chunk_text(text)
                 if not chunks:
                     continue
@@ -540,9 +561,38 @@ async def run(
                 for item, vec in zip(batch, vecs, strict=True):
                     item[3] = vec
 
+            # In-run duplicate guard on the vectors we already computed: no
+            # second embed call, and an item that crosses the threshold keeps
+            # its source instead of being dropped — it inherits the event id
+            # of the copy it matched, which is what makes retrieval return one
+            # row with N sources. Cross-RUN (cross-day) recall is the MinHash
+            # stage (rugbrain.news_dedupe) plus the event_id backfill; this
+            # window cannot see yesterday by construction.
+            near_dup = NearDuplicateIndex(
+                embedder=None,
+                threshold=float(os.getenv("NEWS_NEAR_DUP_THRESHOLD", "0.88")),
+                window=8192,
+                ttl_s=6 * 3600.0,
+            )
+            event_by_news: dict[str, str] = {}
+            stats["near_dup_hits"] = 0
+
             # Group completed vectors by article and upsert
             for article, chunks in articles:
                 news_id = article["news_id"]
+                first_vec = next(
+                    (item[3] for item in work if item[0]["news_id"] == news_id and item[3]),
+                    None,
+                )
+                event_id = event_id_for(
+                    str(article.get("title") or ""), str(article.get("summary") or "")
+                )
+                if first_vec is not None:
+                    is_dup, _sim, matched = near_dup.check_and_add_vector(news_id, first_vec)
+                    if is_dup:
+                        stats["near_dup_hits"] += 1
+                        event_id = event_by_news.get(matched, event_id)
+                event_by_news[news_id] = event_id
                 if is_noise_article(article):
                     stats["skipped_noise"] = stats.get("skipped_noise", 0) + 1
                     await conn.execute(
@@ -583,6 +633,7 @@ async def run(
                                     "chains_mentioned": article.get("chains_mentioned") or [],
                                     "tokens_mentioned": article.get("tokens_mentioned") or [],
                                     "news_id": news_id,
+                                    "event_id": event_id,
                                     # Ground News-style multi-axis rating
                                     # (see rugbrain.news_rating). quality_score
                                     # mirrors composite for Qdrant range filters.
@@ -676,8 +727,14 @@ def main() -> None:
             stats = asyncio.run(purge_orphans())
         else:
             stats = asyncio.run(
-                run(limit, max_chunks, args.model, newest_first=not args.oldest_first,
-                    shard=args.shard, shards=args.shards)
+                run(
+                    limit,
+                    max_chunks,
+                    args.model,
+                    newest_first=not args.oldest_first,
+                    shard=args.shard,
+                    shards=args.shards,
+                )
             )
     except Exception as e:  # surface cleanly to cron/journald
         logger.error("news_to_rag_failed err=%s", e)
