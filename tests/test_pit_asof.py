@@ -16,6 +16,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
+from rugbrain.pit import AsOfSpec
 from rugbrain.pit.duck import AmbiguousSnapshot, query_as_of
 
 SCHEMA = pa.schema(
@@ -45,10 +46,7 @@ PROBE = [("ethereum", datetime(2026, 10, 22))]
 
 def _snapshot(tmp_path: Path, name: str, rows: list[tuple[object, ...]]) -> str:
     """Write one parquet snapshot and return its path."""
-    arrays = [
-        pa.array([row[i] for row in rows], SCHEMA.field(i).type)
-        for i in range(len(SCHEMA))
-    ]
+    arrays = [pa.array([row[i] for row in rows], SCHEMA.field(i).type) for i in range(len(SCHEMA))]
     path = tmp_path / f"{name}.parquet"
     pq.write_table(pa.Table.from_arrays(arrays, schema=SCHEMA), path)
     return str(path)
@@ -61,8 +59,8 @@ def test_asof_answer_is_identical_before_and_after_a_restatement(
     now = _snapshot(tmp_path, "now", PRESENT_DAY)
     known = datetime(2026, 10, 23)
 
-    (before,) = query_as_of(then, PROBE, known_at=known)
-    (after,) = query_as_of(now, PROBE, known_at=known)
+    (before,) = query_as_of(then, PROBE, spec=AsOfSpec(known_at=known))
+    (after,) = query_as_of(now, PROBE, spec=AsOfSpec(known_at=known))
 
     assert before.status == "ok"
     assert before.event_at == "2026-10-20 00:00:00"

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 
 ASOF_TIEBREAK: tuple[str, ...] = ("_seq", "_ingested_at")
@@ -37,14 +38,20 @@ def _timestamp(value: datetime | str) -> str:
     return f"TIMESTAMP '{_literal(str(value))}'"
 
 
+@dataclass(frozen=True, slots=True)
+class AsOfSpec:
+    """The optional knobs of one as-of read; the defaults are the common case."""
+
+    fields: Sequence[str] = ("close",)
+    key: str = "token"
+    ts: str = "ts"
+    known_at: datetime | str | None = None
+
+
 def asof_sql(
-    *,
     source: str,
     probes: Sequence[tuple[str, datetime | str]],
-    fields: Sequence[str],
-    key: str = "token",
-    ts: str = "ts",
-    known_at: datetime | str | None = None,
+    spec: AsOfSpec = AsOfSpec(),
 ) -> str:
     """Return the query that answers every ``(entity, as_of)`` probe exactly.
 
@@ -55,17 +62,17 @@ def asof_sql(
     """
     if not probes:
         raise ValueError("probes must not be empty")
-    if not fields:
+    if not spec.fields:
         raise ValueError("fields must not be empty")
-    entity, stamp = _ident(key), _ident(ts)
-    selected = ",\n         ".join(_ident(f) for f in fields)
-    prefixed = ",\n       ".join(f"s.{_ident(f)}" for f in fields)
+    entity, stamp = _ident(spec.key), _ident(spec.ts)
+    selected = ",\n         ".join(_ident(f) for f in spec.fields)
+    prefixed = ",\n       ".join(f"s.{_ident(f)}" for f in spec.fields)
     values = ",\n    ".join(f"({_literal(e)}, {_timestamp(a)})" for e, a in probes)
     where = ""
-    if known_at is not None:
-        where = f"\n  WHERE _ingested_at <= {_timestamp(known_at)}"
+    if spec.known_at is not None:
+        where = f"\n  WHERE _ingested_at <= {_timestamp(spec.known_at)}"
     return (  # nosec B608 — column names pass _ident(), values pass _literal()
-        "WITH ranked AS (\n"
+        "WITH ranked AS (\n"  # noqa: S608 — _ident() cols, _literal() values, constant source
         f"  SELECT {entity} AS entity_key,\n"
         f"         {stamp} AS event_at,\n"
         f"         {selected},\n"
@@ -93,4 +100,4 @@ def asof_sql(
     )
 
 
-__all__ = ["ASOF_TIEBREAK", "asof_sql"]
+__all__ = ["ASOF_TIEBREAK", "AsOfSpec", "asof_sql"]

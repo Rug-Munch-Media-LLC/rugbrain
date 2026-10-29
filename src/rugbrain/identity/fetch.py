@@ -57,9 +57,7 @@ def _retry_after(response: httpx.Response) -> float | None:
 async def fetch_sources(client: httpx.AsyncClient | None = None) -> SourceFetch:
     """Read both payloads, or report exactly why neither was usable."""
     own = client is None
-    http = client or httpx.AsyncClient(
-        timeout=TIMEOUT_S, headers={"User-Agent": USER_AGENT}
-    )
+    http = client or httpx.AsyncClient(timeout=TIMEOUT_S, headers={"User-Agent": USER_AGENT})
     payloads: dict[str, tuple[Mapping[str, Any], ...]] = {}
     try:
         for probe in _PROBES:
@@ -82,12 +80,8 @@ async def fetch_sources(client: httpx.AsyncClient | None = None) -> SourceFetch:
                 )
             body: Any = response.json()
             if not isinstance(body, list) or not body:
-                return SourceFetch(
-                    "unavailable", http_status=200, detail=f"empty {probe.label}"
-                )
-            payloads[probe.label] = tuple(
-                row for row in body if isinstance(row, Mapping)
-            )
+                return SourceFetch("unavailable", http_status=200, detail=f"empty {probe.label}")
+            payloads[probe.label] = tuple(row for row in body if isinstance(row, Mapping))
     except httpx.HTTPError as exc:
         log.warning("coingecko_transport_error %s", type(exc).__name__)
         return SourceFetch("unavailable", detail=type(exc).__name__)

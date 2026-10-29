@@ -76,11 +76,7 @@ class Lookup:
     @property
     def token(self) -> TokenInstance | None:
         """The one instance, or None when the lookup is not ``ok`` or spans chains."""
-        return (
-            self.candidates[0]
-            if self.status == "ok" and len(self.candidates) == 1
-            else None
-        )
+        return self.candidates[0] if self.status == "ok" and len(self.candidates) == 1 else None
 
 
 __all__ = ["ChainRequired", "Lookup", "Status", "SymbolOnlyLookup", "TokenInstance"]

@@ -11,14 +11,14 @@ a NULL value and NULL ``event_at``. It never falls back to the nearest later row
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
 import duckdb
 
-from .asof import _ident, asof_sql
+from .asof import AsOfSpec, _ident, asof_sql
 
 _URI_SAFE = re.compile(r"^[A-Za-z0-9_./*?=&:@+-]+$")
 
@@ -51,10 +51,7 @@ def query_as_of(
     glob: str,
     probes: Sequence[tuple[str, datetime | str]],
     *,
-    fields: Sequence[str] = ("close",),
-    key: str = "token",
-    ts: str = "ts",
-    known_at: datetime | str | None = None,
+    spec: AsOfSpec = AsOfSpec(),
 ) -> list[AsOfRow]:
     """Answer every probe as-of its timestamp, or raise if the snapshot is ambiguous.
 
@@ -63,47 +60,42 @@ def query_as_of(
     row by physical order, would return a number that changes when the file is
     rewritten.
     """
-    columns = [_ident(f) for f in fields]
-    sql = asof_sql(
-        source=_source(glob),
-        probes=probes,
-        fields=columns,
-        key=key,
-        ts=ts,
-        known_at=known_at,
-    )
+    columns = [_ident(f) for f in spec.fields]
+    names, rows = _run(asof_sql(_source(glob), probes, spec))
+    return [_row(dict(zip(names, row, strict=True)), columns) for row in rows]
+
+
+def _run(sql: str) -> tuple[list[str], list[tuple[Any, ...]]]:
+    """Run one SELECT in a throwaway in-memory DuckDB; return column names and rows."""
     con = duckdb.connect()
     try:
         cursor = con.execute(sql)
         names = [desc[0] for desc in cursor.description or ()]
-        rows = cursor.fetchall()
+        return names, cursor.fetchall()
     finally:
         con.close()
 
-    out: list[AsOfRow] = []
-    for row in rows:
-        record = dict(zip(names, row, strict=True))
-        event_at = record["event_at"]
-        seq, ingested = record["pit_seq"], record["pit_ingested"]
-        dups = int(record["pit_dups"] or 0)
-        if event_at is not None and dups > 1 and seq is None and ingested is None:
-            raise AmbiguousSnapshot(
-                f"{record['entity_key']} has {dups} rows at one timestamp with no _seq or "
-                "_ingested_at to break the tie: the as-of answer is undefined"
-            )
-        tie = "unique" if dups <= 1 else ("_seq" if seq is not None else "_ingested_at")
-        out.append(
-            AsOfRow(
-                entity=str(record["entity_key"]),
-                as_of=str(record["as_of"]),
-                event_at=str(event_at) if event_at is not None else None,
-                values={name: record[name] for name in columns},
-                dups=dups,
-                tie=tie,
-                status="ok" if event_at is not None else "unknown",
-            )
+
+def _row(record: Mapping[str, Any], columns: Sequence[str]) -> AsOfRow:
+    """Map one result row, refusing a tie the snapshot cannot resolve."""
+    event_at = record["event_at"]
+    seq, ingested = record["pit_seq"], record["pit_ingested"]
+    dups = int(record["pit_dups"] or 0)
+    if event_at is not None and dups > 1 and seq is None and ingested is None:
+        raise AmbiguousSnapshot(
+            f"{record['entity_key']} has {dups} rows at one timestamp with no _seq or "
+            "_ingested_at to break the tie: the as-of answer is undefined"
         )
-    return out
+    tie = "unique" if dups <= 1 else ("_seq" if seq is not None else "_ingested_at")
+    return AsOfRow(
+        entity=str(record["entity_key"]),
+        as_of=str(record["as_of"]),
+        event_at=str(event_at) if event_at is not None else None,
+        values={name: record[name] for name in columns},
+        dups=dups,
+        tie=tie,
+        status="ok" if event_at is not None else "unknown",
+    )
 
 
 __all__ = ["AmbiguousSnapshot", "AsOfRow", "query_as_of"]

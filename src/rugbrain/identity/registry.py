@@ -33,12 +33,10 @@ class IdentityRegistry:
                 address=address,
             )
         self._by_symbol: dict[str, tuple[str, ...]] = {
-            str(sym).upper(): tuple(ids)
-            for sym, ids in (table.get("by_symbol") or {}).items()
+            str(sym).upper(): tuple(ids) for sym, ids in (table.get("by_symbol") or {}).items()
         }
         self._by_coingecko: dict[str, tuple[str, ...]] = {
-            str(cgid): tuple(keys)
-            for cgid, keys in (table.get("by_coingecko") or {}).items()
+            str(cgid): tuple(keys) for cgid, keys in (table.get("by_coingecko") or {}).items()
         }
         self._chains: dict[int, str] = {
             int(cid): str(name) for cid, name in (table.get("chains") or {}).items()
@@ -103,9 +101,7 @@ class IdentityRegistry:
                 "unknown",
                 f"symbol {symbol!r} resolves to {ids[0]}, which has no chain-mapped contract",
             )
-        return Lookup(
-            "ok", f"symbol {symbol!r} maps to exactly one coin ({ids[0]})", candidates
-        )
+        return Lookup("ok", f"symbol {symbol!r} maps to exactly one coin ({ids[0]})", candidates)
 
     def by_coingecko(self, coingecko_id: str) -> tuple[TokenInstance, ...]:
         """Every chain-mapped instance of one CoinGecko asset."""

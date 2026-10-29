@@ -49,47 +49,47 @@ async def historical_price(
     coin = f"{chain}:{address.strip().lower()}"
     url = HISTORICAL_URL.format(at=int(at.timestamp()), coin=coin)
     own = client is None
-    http = client or httpx.AsyncClient(
-        timeout=TIMEOUT_S, headers={"User-Agent": USER_AGENT}
-    )
+    http = client or httpx.AsyncClient(timeout=TIMEOUT_S, headers={"User-Agent": USER_AGENT})
     try:
         response = await http.get(url)
         if response.status_code == 429:
             log.warning("defillama_rate_limited coin=%s", coin)
             return None
         if response.status_code != 200:
-            log.warning(
-                "defillama_status coin=%s status=%d", coin, response.status_code
-            )
+            log.warning("defillama_status coin=%s status=%d", coin, response.status_code)
             return None
-        body = response.json()
-        row = (body.get("coins") or {}).get(coin) if isinstance(body, dict) else None
-        if not isinstance(row, dict):
-            log.warning("defillama_no_coin coin=%s", coin)
-            return None
-        timestamp = int(row["timestamp"])
-        if timestamp > int(at.timestamp()) + LOOKAHEAD_TOLERANCE_S:
-            log.warning(
-                "defillama_lookahead coin=%s returned=%d requested=%d",
-                coin,
-                timestamp,
-                int(at.timestamp()),
-            )
-            return None
-        return PricePoint(
-            coin=coin,
-            price=float(row["price"]),
-            symbol=str(row.get("symbol") or ""),
-            confidence=float(row.get("confidence") or 0.0),
-            timestamp=timestamp,
-            observed_at=datetime.fromtimestamp(timestamp, UTC),
-        )
+        return _point(response.json(), coin, at)
     except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
         log.warning("defillama_error coin=%s error=%s", coin, type(exc).__name__)
         return None
     finally:
         if own:
             await http.aclose()
+
+
+def _point(body: object, coin: str, at: datetime) -> PricePoint | None:
+    """Turn one DefiLlama payload into a point, or None when it cannot be trusted."""
+    row = (body.get("coins") or {}).get(coin) if isinstance(body, dict) else None
+    if not isinstance(row, dict):
+        log.warning("defillama_no_coin coin=%s", coin)
+        return None
+    timestamp = int(row["timestamp"])
+    if timestamp > int(at.timestamp()) + LOOKAHEAD_TOLERANCE_S:
+        log.warning(
+            "defillama_lookahead coin=%s returned=%d requested=%d",
+            coin,
+            timestamp,
+            int(at.timestamp()),
+        )
+        return None
+    return PricePoint(
+        coin=coin,
+        price=float(row["price"]),
+        symbol=str(row.get("symbol") or ""),
+        confidence=float(row.get("confidence") or 0.0),
+        timestamp=timestamp,
+        observed_at=datetime.fromtimestamp(timestamp, UTC),
+    )
 
 
 __all__ = ["HISTORICAL_URL", "PricePoint", "historical_price"]

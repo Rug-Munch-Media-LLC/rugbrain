@@ -62,9 +62,7 @@ def _rows(payload: bytes, symbol: str) -> list[Kline]:
             name = archive.namelist()[0]
             text = archive.read(name).decode("utf-8")
     except (zipfile.BadZipFile, IndexError, UnicodeDecodeError) as exc:
-        raise ArchiveError(
-            f"{symbol}: unreadable archive ({type(exc).__name__})"
-        ) from exc
+        raise ArchiveError(f"{symbol}: unreadable archive ({type(exc).__name__})") from exc
     out: list[Kline] = []
     for row in csv.reader(io.StringIO(text)):
         if not row or not row[0].isdigit():
@@ -96,9 +94,7 @@ async def fetch_month(
     """Download one immutable monthly archive; ``[]`` when the month is not published."""
     url = kline_url(symbol, interval, month)
     own = client is None
-    http = client or httpx.AsyncClient(
-        timeout=TIMEOUT_S, headers={"User-Agent": USER_AGENT}
-    )
+    http = client or httpx.AsyncClient(timeout=TIMEOUT_S, headers={"User-Agent": USER_AGENT})
     try:
         response = await http.get(url)
         if response.status_code == 404:

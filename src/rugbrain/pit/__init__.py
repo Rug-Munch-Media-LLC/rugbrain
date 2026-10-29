@@ -36,3 +36,7 @@ __all__ = [
     "query_as_of",
     "resolve_symbol",
 ]
+
+from .asof import AsOfSpec
+
+__all__ = ["AsOfSpec"]
