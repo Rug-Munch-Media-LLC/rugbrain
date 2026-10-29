@@ -12,6 +12,7 @@ a reason — explicitly unmapped, never guessed. The symbol is a label indexed i
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from .chains import alias_index, canonical_ids, chain_doc, chain_id_of, chain_label
@@ -92,6 +93,61 @@ def _platform_maps(
     return platform_chain, chain_names
 
 
+@dataclass
+class _InstanceState:
+    """The four accumulators, so a helper needs one parameter instead of four."""
+
+    instances: dict[str, dict[str, str]]
+    by_coingecko: dict[str, list[str]]
+    collisions: list[dict[str, str]]
+
+
+@dataclass(frozen=True)
+class _Coin:
+    cgid: str
+    symbol: str
+    name: str
+
+
+def _place(state: _InstanceState, coin: _Coin, cid: int, slug: str, address: str) -> None:
+    """Record one instance; the first coin to claim a key keeps it, later ones are a collision."""
+    key = f"{cid}:{address}"
+    existing = state.instances.get(key)
+    if existing is not None:
+        if existing["coingecko_id"] != coin.cgid:
+            state.collisions.append(
+                {"key": key, "kept": existing["coingecko_id"], "dropped": coin.cgid}
+            )
+        return
+    state.instances[key] = {
+        "coingecko_id": coin.cgid,
+        "symbol": coin.symbol,
+        "name": coin.name,
+        "platform": slug,
+    }
+    state.by_coingecko.setdefault(coin.cgid, []).append(key)
+
+
+def _index_coin(
+    state: _InstanceState,
+    by_symbol: dict[str, set[str]],
+    platform_chain: Mapping[str, int],
+    coin_row: Mapping[str, Any],
+) -> None:
+    """Index one CoinGecko row: its symbol aliases, then each of its platform addresses."""
+    cgid = str(coin_row.get("id") or "")
+    if not cgid:
+        return
+    coin = _Coin(cgid, str(coin_row.get("symbol") or "").upper(), str(coin_row.get("name") or ""))
+    by_symbol.setdefault(coin.symbol, set()).add(cgid)
+    for slug, raw_address in (coin_row.get("platforms") or {}).items():
+        cid = platform_chain.get(str(slug))
+        address = str(raw_address or "").strip().lower()
+        if cid is None or not address:
+            continue
+        _place(state, coin, cid, str(slug), address)
+
+
 def _instance_maps(
     coins: Sequence[Mapping[str, Any]], platform_chain: Mapping[str, int]
 ) -> tuple[
@@ -101,44 +157,11 @@ def _instance_maps(
     list[dict[str, str]],
 ]:
     """Key every ``(chain_id, address)`` instance, and index it by coin and symbol."""
-    instances: dict[str, dict[str, str]] = {}
-    by_coingecko: dict[str, list[str]] = {}
+    state = _InstanceState({}, {}, [])
     by_symbol: dict[str, set[str]] = {}
-    collisions: list[dict[str, str]] = []
-
-    def place(cgid: str, symbol: str, name: str, slug: str, raw_address: Any) -> None:
-        """Record one ``(chain_id, address)`` instance, keeping the first owner on collision."""
-        cid = platform_chain.get(str(slug))
-        address = str(raw_address or "").strip().lower()
-        if cid is None or not address:
-            return
-        key = f"{cid}:{address}"
-        existing = instances.get(key)
-        if existing is not None:
-            if existing["coingecko_id"] != cgid:
-                collisions.append({"key": key, "kept": existing["coingecko_id"], "dropped": cgid})
-            return
-        instances[key] = {
-            "coingecko_id": cgid,
-            "symbol": symbol,
-            "name": name,
-            "platform": str(slug),
-        }
-        by_coingecko.setdefault(cgid, []).append(key)
-
-    def index_coin(coin: Mapping[str, Any]) -> None:
-        cgid = str(coin.get("id") or "")
-        if not cgid:
-            return
-        symbol = str(coin.get("symbol") or "").upper()
-        name = str(coin.get("name") or "")
-        by_symbol.setdefault(symbol, set()).add(cgid)
-        for slug, raw_address in (coin.get("platforms") or {}).items():
-            place(cgid, symbol, name, str(slug), raw_address)
-
     for coin in coins:
-        index_coin(coin)
-    return instances, by_coingecko, by_symbol, collisions
+        _index_coin(state, by_symbol, platform_chain, coin)
+    return state.instances, state.by_coingecko, by_symbol, state.collisions
 
 
 __all__ = ["SCHEMA_VERSION", "build_table"]
