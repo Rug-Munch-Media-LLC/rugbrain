@@ -157,7 +157,10 @@ async def search_multi(
                 )
                 reranker_applied = True
         except Exception as e:
-            logger.debug("search_multi rerank failed (non-critical): %s", e)
+            # 2026-11-04: a failed rerank silently produced reranker_applied=false
+            # with no trace at INFO. It is non-critical for the response, but it
+            # must be visible or the local-lane wiring looks broken for no reason.
+            logger.warning("search_multi rerank failed (non-critical): %s", e)
 
     return {
         "results": [sanitize_public_result(result) for result in fused[:lim]],

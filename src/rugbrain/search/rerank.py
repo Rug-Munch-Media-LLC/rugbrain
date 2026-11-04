@@ -299,7 +299,7 @@ async def _local_scores(
 
     capped = valid[:HOSTED_CANDIDATE_CAP]
     try:
-        results = await local_rerank(query, [t for _, t in capped], top_n=len(capped))
+        results = await local_rerank(query, [t for _, t in capped], top_k=len(capped))
     except Exception as exc:
         logger.warning("local_rerank_unavailable: %s", str(exc)[:120])
         return None
