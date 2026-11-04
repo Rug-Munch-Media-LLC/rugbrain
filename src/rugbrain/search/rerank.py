@@ -254,6 +254,13 @@ async def _score_candidates(
     hosted = await _hosted_scores(query, valid, len(candidates))
     if hosted is not None:
         return hosted
+    # 2026-11-04 operator directive: with every hosted rung out of credit/keys,
+    # a dead chain must fall through to the LOCAL lane rather than no-op. The
+    # 2026-10-11 note above retired it for quality; that trade no longer exists
+    # when the alternative is no rerank at all.
+    local = await _local_scores(query, valid, len(candidates))
+    if local is not None:
+        return local
     return [], "none"
 
 
@@ -276,3 +283,26 @@ async def rerank_chunks(
     from rugbrain.search.rerank_pipeline import rerank_chunks as _pipeline
 
     return await _pipeline(query, chunks, _score_candidates, top_n=top_n, keep=keep, tier=tier)
+
+
+async def _local_scores(
+    query: str,
+    valid: list[tuple[int, str]],
+    total: int,
+) -> tuple[list[float], str] | None:
+    """Local llama.cpp cross-encoder lane (RERANKER_URL), or None when unset."""
+    import os
+
+    if not os.getenv("RERANKER_URL", "").strip():
+        return None
+    from rugbrain.reranker import rerank as local_rerank
+
+    capped = valid[:HOSTED_CANDIDATE_CAP]
+    try:
+        results = await local_rerank(query, [t for _, t in capped], top_n=len(capped))
+    except Exception as exc:
+        logger.warning("local_rerank_unavailable: %s", str(exc)[:120])
+        return None
+    if not results:
+        return None
+    return scatter(results, capped, total), f"local:{_RERANK_MODEL_LABEL}"
