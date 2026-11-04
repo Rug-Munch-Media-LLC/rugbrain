@@ -20,14 +20,34 @@ logger = logging.getLogger(__name__)
 CANONICAL_COLLECTIONS = ("news_v2", "rag_documents")
 
 
+def _rest_url(base_url: str) -> str:
+    """Map the gRPC port (6334) to the REST port (6333).
+
+    QDRANT_URL is shared with the gRPC client, which defaults to 6334. An
+    HTTP/1.1 GET against a gRPC-only listener is closed by the server, which
+    httpx surfaces as an exception with an EMPTY ``str()`` — the previous
+    ``logger.warning("... %s", exc)`` therefore logged nothing useful.
+    """
+    url = (base_url or "").rstrip("/")
+    if url.endswith(":6334"):
+        return url[: -len(":6334")] + ":6333"
+    return url
+
+
 async def probe_qdrant(base_url: str, timeout: float = 5.0) -> bool:  # noqa: ASYNC109
     """Return True when the Qdrant HTTP root answers 200."""
+    url = _rest_url(base_url)
     try:
-        async with httpx.AsyncClient(base_url=base_url, timeout=timeout) as client:
+        async with httpx.AsyncClient(base_url=url, timeout=timeout) as client:
             r = await client.get("/")
         ok = r.status_code == 200
     except Exception as exc:
-        logger.warning("qdrant_probe failed: %s", exc)
+        logger.warning(
+            "qdrant_probe failed url=%s error=%s (%s)",
+            url,
+            str(exc) or repr(exc),
+            type(exc).__name__,
+        )
         return False
     logger.info("qdrant_probe status=%s", "ok" if ok else "fail")
     return ok
@@ -39,7 +59,7 @@ async def probe_qdrant_schema(base_url: str, timeout: float = 3.0) -> bool:  # n
     from rugbrain.qdrant_store import dense_vector_dimensions
 
     try:
-        async with httpx.AsyncClient(base_url=base_url, timeout=timeout) as client:
+        async with httpx.AsyncClient(base_url=_rest_url(base_url), timeout=timeout) as client:
             for collection in CANONICAL_COLLECTIONS:
                 response = await client.get(f"/collections/{collection}")
                 if response.status_code != 200:
@@ -61,7 +81,12 @@ async def probe_qdrant_schema(base_url: str, timeout: float = 3.0) -> bool:  # n
                     return False
         return True
     except Exception as exc:
-        logger.warning("qdrant_schema_probe_failed error=%s", exc)
+        logger.warning(
+            "qdrant_schema_probe_failed url=%s error=%s (%s)",
+            _rest_url(base_url),
+            str(exc) or repr(exc),
+            type(exc).__name__,
+        )
         return False
 
 

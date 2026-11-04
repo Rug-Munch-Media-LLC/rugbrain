@@ -29,11 +29,18 @@ def _setup_otel() -> None:
     if not (OTEL_ENABLED and OTEL_EXPORTER_OTLP_ENDPOINT):
         return
     try:
-        from rugbrain.observability import _langfuse  # noqa: F401
-
-        logger.info("OTel observability enabled exporter=%s", OTEL_EXPORTER_OTLP_ENDPOINT)
+        from rugbrain.observability import LANGFUSE_AVAILABLE, _langfuse
     except Exception as exc:
-        logger.warning("OTel setup skipped: %s", exc)
+        logger.error("OTel setup failed: %s (%s)", exc, type(exc).__name__)
+        return
+    if _langfuse is None or not LANGFUSE_AVAILABLE:
+        logger.warning(
+            "OTel setup skipped: langfuse client not configured "
+            "(LANGFUSE_PUBLIC_KEY/SECRET_KEY unset) exporter=%s",
+            OTEL_EXPORTER_OTLP_ENDPOINT,
+        )
+        return
+    logger.info("OTel observability enabled exporter=%s", OTEL_EXPORTER_OTLP_ENDPOINT)
 
 
 def _warm_state() -> None:
