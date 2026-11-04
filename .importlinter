@@ -35,10 +35,6 @@ ignore_imports =
     rugbrain.routes.content -> rugbrain.content_engine
     rugbrain.routes.search_federated -> rugbrain.multi_embedder
     rugbrain.routes.content -> rugbrain.trending
-    rugbrain.routes.intel -> rugbrain.endpoints
-    rugbrain.routes.intel -> rugbrain.evaluation
-    rugbrain.routes.intel -> rugbrain.fear_index
-    rugbrain.routes.intel -> rugbrain.market_context
     rugbrain.routes.monitors -> rugbrain.exchange_flow
     rugbrain.routes.monitors -> rugbrain.liquidation_heatmap
     rugbrain.routes.monitors -> rugbrain.market_health
@@ -53,8 +49,6 @@ ignore_imports =
     rugbrain.routes.rag_tools -> rugbrain.multimodal
     rugbrain.routes.analyze -> rugbrain.sentiment_engine
     rugbrain.routes.rag_tools -> rugbrain.streaming
-    rugbrain.routes.intel -> rugbrain.journalism
-    rugbrain.routes.intel -> rugbrain.qdrant_store
     rugbrain.routes.analyze -> rugbrain.qdrant_store
     # KNOWN DEBT (2026-09-18): pre-existing transitive httpx paths surfaced
     # when lint-imports was first wired into CI. Same thin-router debt class.
