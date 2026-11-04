@@ -132,13 +132,15 @@ def test_jwt_is_signed_with_the_hex_secret() -> None:
     assert signature == base64.urlsafe_b64encode(expected.digest()).rstrip(b"=").decode()
 
 
-def test_payload_carries_title_teaser_canonical_image_and_tags() -> None:
-    post = build_post(STORY, status="draft")
+def _assert_post_identity(post: dict) -> None:
     assert post["title"] == STORY["title"]
     assert post["slug"] == SLUG
     assert post["custom_excerpt"] == STORY["dek"]
     assert post["canonical_url"] == STORY["url"]
     assert post["status"] == "draft"
+
+
+def _assert_post_media_and_body(post: dict) -> None:
     assert post["feature_image"] == f"{SITE}/og/daily-rug.png"
     assert post["feature_image_alt"] == "Rug Munch Daily Rug"
     assert post["feature_image_caption"]
@@ -147,17 +149,19 @@ def test_payload_carries_title_teaser_canonical_image_and_tags() -> None:
     assert f'href="{STORY["url"]}"' in post["html"]
 
 
+def test_payload_carries_title_teaser_canonical_image_and_tags() -> None:
+    post = build_post(STORY, status="draft")
+    _assert_post_identity(post)
+    _assert_post_media_and_body(post)
+
+
 def test_payload_refuses_a_thin_story() -> None:
     thin = {**STORY, "sections": STORY["sections"][:1]}
     with pytest.raises(PayloadError):
         build_post(thin)
 
 
-def test_upsert_creates_then_updates_the_same_post(ghost: FakeGhost) -> None:
-    store = GhostStoryStore(config=CONFIG)
-    first = store.upsert(STORY)
-    second = store.upsert(STORY)
-
+def _assert_one_post_two_revisions(ghost: FakeGhost, first: dict, second: dict) -> None:
     assert [m for m, _ in ghost.calls] == ["GET", "POST", "GET", "PUT"]
     assert len(ghost.posts) == 1, "a re-run must not duplicate the post"
     assert first["revision"] == 1 and second["revision"] == 2
@@ -166,6 +170,13 @@ def test_upsert_creates_then_updates_the_same_post(ghost: FakeGhost) -> None:
         assert record["canonical_url" if "canonical_url" in record else "url"] == STORY["url"]
         assert record["distribution"]["telegram"]["url"] == STORY["url"]
         assert record["ghost"]["id"] == "new"
+
+
+def test_upsert_creates_then_updates_the_same_post(ghost: FakeGhost) -> None:
+    store = GhostStoryStore(config=CONFIG)
+    first = store.upsert(STORY)
+    second = store.upsert(STORY)
+    _assert_one_post_two_revisions(ghost, first, second)
     assert ghost.bodies[0]["status"] == "draft"
 
 

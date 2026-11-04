@@ -139,17 +139,8 @@ def _attempt(
     return None, response.status_code in RETRY_STATUS, text
 
 
-def request(
-    config: GhostConfig,
-    method: str,
-    path: str,
-    *,
-    params: dict[str, Any] | None = None,
-    body: dict[str, Any] | None = None,
-    client_factory: Any = None,
-) -> dict[str, Any]:
+def request(config: GhostConfig, call: Call, *, client_factory: Any = None) -> dict[str, Any]:
     """One Admin API call, retried with exponential backoff on 429/5xx/timeouts."""
-    call = Call(method=method, path=path, params=params, body=body)
     headers = _headers(config)
     factory = client_factory or _CLIENT_FACTORY
     delay = config.backoff
@@ -174,9 +165,11 @@ def find_by_slug(
         raise GhostError("ghost_bad_slug", f"invalid slug {slug!r}")
     data = request(
         config,
-        "GET",
-        "/posts/",
-        params={"filter": f"slug:{slug}", "limit": 1, "formats": "html"},
+        Call(
+            method="GET",
+            path="/posts/",
+            params={"filter": f"slug:{slug}", "limit": 1, "formats": "html"},
+        ),
         client_factory=client_factory,
     )
     posts = [p for p in (data.get("posts") or []) if isinstance(p, dict)]
@@ -196,14 +189,14 @@ def write_post(
         body["updated_at"] = existing.get("updated_at")
         data = request(
             config,
-            "PUT",
-            f"/posts/{existing['id']}/",
-            body={"posts": [body]},
+            Call(method="PUT", path=f"/posts/{existing['id']}/", body={"posts": [body]}),
             client_factory=client_factory,
         )
     else:
         data = request(
-            config, "POST", "/posts/", body={"posts": [payload]}, client_factory=client_factory
+            config,
+            Call(method="POST", path="/posts/", body={"posts": [payload]}),
+            client_factory=client_factory,
         )
     posts = [p for p in (data.get("posts") or []) if isinstance(p, dict)]
     if not posts:
