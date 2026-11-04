@@ -55,6 +55,16 @@ class GhostConfig:
     backoff: float = 0.5
 
 
+@dataclass(frozen=True)
+class Call:
+    """One Admin API request: method + path + optional params/body."""
+
+    method: str
+    path: str
+    params: dict[str, Any] | None = None
+    body: dict[str, Any] | None = None
+
+
 def _env_flag(name: str) -> bool:
     return (os.getenv(name) or "").strip().lower() in {"1", "true", "yes", "on"}
 
@@ -67,20 +77,30 @@ def _read_key_file(path: str) -> str:
         return ""
 
 
-def ghost_config(**overrides: Any) -> GhostConfig:
-    """Resolve config from the environment (overrides win, for tests/CLI)."""
+def _resolve_admin_key() -> str:
+    """Explicit key first, then the key file named by the environment."""
     key = (os.getenv("GHOST_ADMIN_API_KEY") or os.getenv("GHOST_ADMIN_KEY") or "").strip()
-    if not key:
-        key = _read_key_file((os.getenv("RUGBRAIN_GHOST_KEY_FILE") or DEFAULT_KEY_FILE).strip())
-    fields: dict[str, Any] = {
+    if key:
+        return key
+    return _read_key_file((os.getenv("RUGBRAIN_GHOST_KEY_FILE") or DEFAULT_KEY_FILE).strip())
+
+
+def _env_fields() -> dict[str, Any]:
+    """Every knob this client reads, in one place."""
+    return {
         "base_url": (os.getenv("GHOST_URL") or DEFAULT_BASE_URL).strip().rstrip("/"),
-        "admin_key": key,
+        "admin_key": _resolve_admin_key(),
         "site_url": (os.getenv("GHOST_SITE_URL") or DEFAULT_SITE_URL).strip().rstrip("/"),
         "status": (os.getenv("RUGBRAIN_GHOST_STATUS") or DEFAULT_STATUS).strip(),
         "dry_run": _env_flag("RUGBRAIN_GHOST_DRY_RUN"),
         "timeout": float(os.getenv("RUGBRAIN_GHOST_TIMEOUT") or 15.0),
         "attempts": int(os.getenv("RUGBRAIN_GHOST_ATTEMPTS") or 3),
     }
+
+
+def ghost_config(**overrides: Any) -> GhostConfig:
+    """Resolve config from the environment (overrides win, for tests/CLI)."""
+    fields = _env_fields()
     fields.update({k: v for k, v in overrides.items() if v is not None})
     return GhostConfig(**fields)
 
@@ -96,6 +116,29 @@ def _headers(config: GhostConfig) -> dict[str, str]:
     }
 
 
+def _attempt(
+    config: GhostConfig, call: Call, headers: dict[str, str], factory: Any
+) -> tuple[dict[str, Any] | None, bool, str]:
+    """One HTTP attempt -> (payload, retryable, error-text)."""
+    url = f"{config.base_url}/ghost/api/admin{call.path}"
+    try:
+        with factory(timeout=config.timeout, follow_redirects=True) as client:
+            response = client.request(
+                call.method, url, params=call.params, json=call.body, headers=headers
+            )
+    except (httpx.TimeoutException, httpx.TransportError) as exc:
+        return None, True, f"{type(exc).__name__}: {str(exc)[:120]}"
+    if response.status_code < 300:
+        if response.status_code == 204 or not response.content:
+            return {}, False, ""  # 204 is the documented success for DELETE
+        try:
+            return response.json(), False, ""
+        except ValueError as exc:
+            raise GhostError("ghost_bad_response", f"non-json {call.path}") from exc
+    text = f"status={response.status_code} path={call.path} body={response.text[:160]}"
+    return None, response.status_code in RETRY_STATUS, text
+
+
 def request(
     config: GhostConfig,
     method: str,
@@ -106,31 +149,18 @@ def request(
     client_factory: Any = None,
 ) -> dict[str, Any]:
     """One Admin API call, retried with exponential backoff on 429/5xx/timeouts."""
-    url = f"{config.base_url}/ghost/api/admin{path}"
+    call = Call(method=method, path=path, params=params, body=body)
     headers = _headers(config)
     factory = client_factory or _CLIENT_FACTORY
-    tries = max(1, config.attempts)
     delay = config.backoff
     last = ""
-    for attempt in range(1, tries + 1):
-        try:
-            with factory(timeout=config.timeout, follow_redirects=True) as client:
-                response = client.request(method, url, params=params, json=body, headers=headers)
-        except (httpx.TimeoutException, httpx.TransportError) as exc:
-            last = f"{type(exc).__name__}: {str(exc)[:120]}"
-        else:
-            if response.status_code < 300:
-                # 204 No Content is the documented success for DELETE.
-                if response.status_code == 204 or not response.content:
-                    return {}
-                try:
-                    return response.json()
-                except ValueError as exc:
-                    raise GhostError("ghost_bad_response", f"non-json {path}") from exc
-            last = f"status={response.status_code} path={path} body={response.text[:160]}"
-            if response.status_code not in RETRY_STATUS:
-                raise GhostError("ghost_http_error", last)
-        if attempt < tries:
+    for attempt in range(1, max(1, config.attempts) + 1):
+        payload, retryable, last = _attempt(config, call, headers, factory)
+        if payload is not None:
+            return payload
+        if not retryable:
+            raise GhostError("ghost_http_error", last)
+        if attempt < config.attempts:
             time.sleep(delay)
             delay *= 2
     raise GhostError("ghost_unavailable", last or "exhausted retries")

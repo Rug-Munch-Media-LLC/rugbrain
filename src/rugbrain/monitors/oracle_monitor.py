@@ -154,31 +154,14 @@ async def _collect(coin: str, hl: dict[str, float]) -> dict[str, float]:
     return prices
 
 
-#: Median deviation needs >=3 independent CEX feeds; with two the median is
-#: the midpoint, so any real spread becomes a symmetric +/-X% false alarm.
-MIN_CEX_FEEDS = 3
-
-
-def _analyze(prices: dict[str, float], coin: str = "") -> dict[str, Any]:
+def _analyze(prices: dict[str, float]) -> dict[str, Any]:
     cex = {k: v for k, v in prices.items() if k != "chainlink"}
     if len(cex) < 2:
         return {"median": None, "deviations": {}, "cex_avg": None}
     vals = list(cex.values())
     med = median(vals)
-    avg = sum(vals) / len(vals)
-    if len(cex) < MIN_CEX_FEEDS:
-        # With two feeds the median IS the midpoint, so any real spread is
-        # reported as a symmetric +X/-X "deviation" — pure false alarm.
-        logger.warning(
-            "oracle_insufficient_feeds coin=%s feeds=%s (need %d) — deviation "
-            "checks skipped, prices=%s",
-            coin,
-            sorted(cex),
-            MIN_CEX_FEEDS,
-            {k: round(v, 4) for k, v in cex.items()},
-        )
-        return {"median": round(med, 4), "deviations": {}, "cex_avg": round(avg, 4)}
     devs = {e: round((p - med) / med * 100, 4) for e, p in cex.items() if med > 0}
+    avg = sum(vals) / len(vals)
     cl_dev = None
     if "chainlink" in prices and avg > 0:
         cl_dev = round((prices["chainlink"] - avg) / avg * 100, 4)
@@ -304,7 +287,7 @@ async def oracle_scan_cycle() -> dict[str, Any]:
         _last_ts[coin] = snap["ts"]
         _last_prices[coin] = prices
 
-        analysis = _analyze(prices, coin)
+        analysis = _analyze(prices)
         evs = await _detect(coin, prices, analysis)
         all_ev.extend(evs)
         summary[coin] = {**analysis, "prices": prices, "events": evs}

@@ -266,13 +266,9 @@ async def _mark_articles_clustered(
     try:
         import httpx
 
-        from rugbrain.qdrant_store import _resolve_qdrant_url, resolve_collection
+        from rugbrain.qdrant_store import _resolve_qdrant_url
 
         url = await _resolve_qdrant_url()
-        # The raw-HTTP path below bypasses QdrantVectorStore, so it must resolve the
-        # lane twin itself: `news_articles` is a LOGICAL name, the collection that
-        # exists is `news_articles_8b`. Without this the write 404s on every pass.
-        collection = resolve_collection(NEWS_ARTICLES_COLLECTION)
         async with httpx.AsyncClient(base_url=url, timeout=20.0) as client:
             for article in articles:
                 story_id = story_ids.get(
@@ -284,18 +280,16 @@ async def _mark_articles_clustered(
                 if not point_id:
                     continue
                 r = await client.post(
-                    f"/collections/{collection}/points/payload",
+                    f"/collections/{NEWS_ARTICLES_COLLECTION}/points/payload",
                     json={
                         "payload": {"metadata": {"story_id": story_id}},
                         "points": [point_id],
                     },
                 )
                 if r.status_code not in (200, 201):
-                    logger.warning(
-                        "news_realtime: mark story_id failed collection=%s status=%d body=%s",
-                        collection,
+                    logger.debug(
+                        "news_realtime: mark story_id failed status=%d",
                         r.status_code,
-                        r.text[:200],
                     )
     except Exception as exc:
         logger.debug("news_realtime: mark clustered failed: %s", exc)
