@@ -161,15 +161,19 @@ def test_payload_refuses_a_thin_story() -> None:
         build_post(thin)
 
 
+def _assert_record_links(record: dict) -> None:
+    assert record["url"] == STORY["url"]
+    assert record["canonical_url" if "canonical_url" in record else "url"] == STORY["url"]
+    assert record["distribution"]["telegram"]["url"] == STORY["url"]
+    assert record["ghost"]["id"] == "new"
+
+
 def _assert_one_post_two_revisions(ghost: FakeGhost, first: dict, second: dict) -> None:
     assert [m for m, _ in ghost.calls] == ["GET", "POST", "GET", "PUT"]
     assert len(ghost.posts) == 1, "a re-run must not duplicate the post"
     assert first["revision"] == 1 and second["revision"] == 2
-    for record in (first, second):
-        assert record["url"] == STORY["url"]
-        assert record["canonical_url" if "canonical_url" in record else "url"] == STORY["url"]
-        assert record["distribution"]["telegram"]["url"] == STORY["url"]
-        assert record["ghost"]["id"] == "new"
+    _assert_record_links(first)
+    _assert_record_links(second)
 
 
 def test_upsert_creates_then_updates_the_same_post(ghost: FakeGhost) -> None:
