@@ -117,13 +117,12 @@ services:
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://rmi-otel-collector:4317
       - CORS_ORIGINS=${CORS_ORIGINS:-*}
       - HF_HOME=/opt/hf-cache
-      # local 4B llama.cpp lane RETIRED 2026-10-11 — DeepInfra 8B canonical only
-      # Tiered embed lane (2026-09-21): HF-opportunistic -> DeepInfra -> local.
-      # Embedding provider: EMBED_PROVIDER=deepinfra (local llama.cpp lane RETIRED)
-      # (llama.cpp :8004 above) or deepinfra (hosted Qwen/Qwen3-Embedding-8B,
-      # massive-scale). DEEPINFRA_API_KEY is supplied via .env.rag —
-      # flip EMBED_PROVIDER=deepinfra only once the key is present there.
-      - EMBED_PROVIDER=${EMBED_PROVIDER:-siliconflow}
+      # 2026-11-04 measured on Talos: :8004 is Qwen3-Embedding-8B @ 4096-d
+      # (the 0.6B/1024 lane is :8024 and belongs to supermemory). Hosted rungs
+      # (siliconflow/deepinfra) are out of credit, so the local 4096 lane is the
+      # working default and the paid rungs stay behind it.
+      - EMBED_PROVIDER=${EMBED_PROVIDER:-local}
+      - RERANK_HOSTED=${RERANK_HOSTED:-0}
       # 2026-10-25 (measured): RAG_EMBED_BACKEND=int in .env.rag pinned the chain to ONE
       # rung, so a 1024d answer from :8004 was refused by width_guard and every search
       # 503'd with chain=('int',). The chain and the 8B/4096 endpoint are compose-owned
