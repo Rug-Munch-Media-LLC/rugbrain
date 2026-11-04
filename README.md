@@ -9,9 +9,12 @@ changes between releases. **Licence:** MIT, see [LICENSE](LICENSE).
 
 Canonical: https://git.rugmunch.io/RugMunchMedia/rugbrain
 
-## Quickstart
+## Run it yourself
 
-Python 3.11+, Qdrant, Redis, Postgres.
+**Needs:** Python 3.11+, Qdrant, Redis, Postgres. Ingest is a separate process from
+serving, and nothing is retrievable until an ingest run has happened — a fresh
+collection answers with an empty result set, not an error.
+**Minimal env:** `QDRANT_URL`, `REDIS_PASSWORD`, `RMI_RAG_API_KEY`.
 
 ```bash
 git clone https://git.rugmunch.io/RugMunchMedia/rugbrain.git
@@ -22,24 +25,47 @@ cp .env.example .env      # QDRANT_URL, REDIS_PASSWORD, RMI_RAG_API_KEY
 uvicorn rugbrain.main:app --reload --port 8012
 ```
 
-Compose runs the whole loop (API, ingest worker, Presidio, dashboard) and
-requires the Redis password in the environment:
+Compose runs the whole loop (API, ingest worker, Presidio, dashboard) and requires
+the Redis password in the environment:
 
 ```bash
 export REDIS_PASSWORD='...'
 docker compose up -d
 ```
 
-Ingest is a separate process from serving. Nothing is retrievable until an ingest
-run has happened; a fresh Qdrant collection answers with an empty result set, not
-an error.
+Check it works:
+
+```bash
+curl -s localhost:8012/api/v1/health/full
+```
+
+The full health route aggregates the dependency checks rather than answering from a
+static string, so one call separates "the service is up" from "the service can
+answer".
+After a first ingest, a query returning hits is the end-to-end proof; an empty
+result before any ingest is expected.
+
+## What it needs
+
+| Component | Role | Where it comes from |
+|---|---|---|
+| Qdrant | vector store, one collection per embed model | your own, or a container of your choosing |
+| Redis | queue and cache | your own |
+| Postgres | source records and metadata | your own |
+| An embedding lane | vectors for ingest and query | **bring your own** model server or hosted endpoint; `QWEN_EMBED_URL` / `GATEWAY_EMBED_URL` |
+| A rerank lane | second-stage ordering | your own; `RERANKER_URL` |
+| Presidio | PII scrubbing before embedding | this compose file |
+| `rmi-backend` | optional enrichment for alerts | separate repo; unset means no enrichment |
+
+Retrieval runs against whatever corpus you ingest. No RugMunch data is included and
+nothing is fetched from us at runtime.
 
 ## What it does
 
 - **Ingest.** Pulls from configured feeds (alerts, articles, market data), chunks,
   embeds, and writes to Qdrant with metadata that survives retrieval.
-- **Hybrid retrieval.** Vector search plus a lexical arm, then a reranker, because
-  a cosine hit alone is not good enough for entity and address lookups.
+- **Hybrid retrieval.** A vector arm and a lexical arm feed a reranker, so exact
+  entity and address matches survive alongside semantic ones.
 - **Grounded answers.** Answers cite the chunks they used; when the corpus has
   nothing, the service says so instead of improvising.
 - **PII scrubbing.** Presidio runs as its own service in the compose stack so

@@ -43,6 +43,7 @@ import httpx
 
 from rugbrain.dim_policy import COLLECTION_DIM
 from rugbrain.news_clustering import Story, StorySource, cosine_similarity
+from rugbrain.qdrant_store.news_lane import news_collection
 from rugbrain.rerank_endpoint import rerank_endpoint
 
 logger = logging.getLogger(__name__)
@@ -52,7 +53,6 @@ logger = logging.getLogger(__name__)
 # Required config — the DeepInfra default died on 402 (see rerank_compat).
 RERANKER_URL = os.getenv("RERANKER_URL", "").rstrip("/")
 RERANKER_TIMEOUT = float(os.getenv("RERANKER_TIMEOUT", "30"))
-NEWS_V2_COLLECTION = os.getenv("NEWS_V2_COLLECTION", "news_v2")
 EMBED_DIM = int(os.getenv("RAG_EMBED_DIM", str(COLLECTION_DIM)))  # canonical lane
 
 #: Composite score weights (must sum to 1.0).
@@ -261,11 +261,11 @@ async def _resolve_qdrant_url() -> str:
 async def _ensure_news_v2_collection(client: httpx.AsyncClient) -> bool:
     """Create the news_v2 collection when missing (named dense vector)."""
     try:
-        r = await client.get(f"/collections/{NEWS_V2_COLLECTION}")
+        r = await client.get(f"/collections/{news_collection()}")
         if r.status_code == 200:
             return True
         payload = {"vectors": {"dense": {"size": EMBED_DIM, "distance": "Cosine"}}}
-        r = await client.put(f"/collections/{NEWS_V2_COLLECTION}", json=payload)
+        r = await client.put(f"/collections/{news_collection()}", json=payload)
         return r.status_code in (200, 201)
     except Exception as exc:
         logger.warning("news_ranking: ensure collection failed: %s", exc)
@@ -305,7 +305,7 @@ async def store_story(story: Story) -> bool:
                 ]
             }
             r = await client.put(
-                f"/collections/{NEWS_V2_COLLECTION}/points",
+                f"/collections/{news_collection()}/points",
                 json=payload,
             )
             ok = r.status_code in (200, 201)
@@ -327,7 +327,7 @@ async def load_story(story_id: str) -> Story | None:
         url = await _resolve_qdrant_url()
         async with httpx.AsyncClient(base_url=url, timeout=15.0) as client:
             r = await client.get(
-                f"/collections/{NEWS_V2_COLLECTION}/points/{_story_point_id(story_id)}",
+                f"/collections/{news_collection()}/points/{_story_point_id(story_id)}",
                 params={"with_payload": True, "with_vector": False},
             )
             if r.status_code != 200:
@@ -374,7 +374,7 @@ async def scroll_stories(
             if offset:
                 body["offset"] = offset
             r = await client.post(
-                f"/collections/{NEWS_V2_COLLECTION}/points/scroll",
+                f"/collections/{news_collection()}/points/scroll",
                 json=body,
             )
             if r.status_code != 200:
@@ -481,7 +481,7 @@ async def find_matching_story(
                 or {"must": [{"key": "type", "match": {"value": "news_story"}}]},
             }
             r = await client.post(
-                f"/collections/{NEWS_V2_COLLECTION}/points/scroll",
+                f"/collections/{news_collection()}/points/scroll",
                 json=body,
             )
             if r.status_code != 200:
