@@ -66,38 +66,55 @@ def _split(value: str) -> list[str]:
     return [part.strip() for part in value.split(",") if part.strip()]
 
 
-def severity() -> dict[str, tuple[str, float]]:
-    """`{entity_type: (level, score)}`; YAML overrides the neutral default."""
-    path = os.getenv("ENTITY_REGISTRY_SEVERITY", "").strip()
-    if not path:
-        return dict(DEFAULT_SEVERITY)
+def _load_yaml(path: str) -> dict[str, Any] | None:
+    """Parsed YAML mapping, or None when absent/unreadable/not a mapping.
+
+    Every failure logs and returns None so the caller falls back to the neutral
+    default — a deployment must never think it loaded a policy it did not.
+    """
     try:
-        import yaml  # imported lazily: the resolver works without PyYAML
+        import yaml  # lazy: the resolver works without PyYAML installed
     except ImportError:
         log.warning("entity_config_no_yaml: ENTITY_REGISTRY_SEVERITY ignored")
-        return dict(DEFAULT_SEVERITY)
+        return None
     try:
         with open(path) as fh:
             loaded = yaml.safe_load(fh) or {}
     except OSError as exc:
         log.warning("entity_config_unreadable path=%s err=%s", path, str(exc)[:120])
-        return dict(DEFAULT_SEVERITY)
+        return None
     if not isinstance(loaded, dict):
         log.warning("entity_config_not_a_mapping path=%s", path)
+        return None
+    return loaded
+
+
+def _entry(value: Any) -> tuple[str, float] | None:
+    """One `{level, score}` mapping -> a validated `(level, score)` pair."""
+    if not isinstance(value, dict):
+        return None
+    level = str(value.get("level") or "unknown")
+    if level not in SEVERITY_ORDER:
+        log.warning("entity_config_bad_level level=%s", level)
+        return None
+    try:
+        score = float(value.get("score") or 0.0)
+    except (TypeError, ValueError):
+        score = 0.0
+    return level, score
+
+
+def severity() -> dict[str, tuple[str, float]]:
+    """`{entity_type: (level, score)}`; YAML overrides the neutral default."""
+    path = os.getenv("ENTITY_REGISTRY_SEVERITY", "").strip()
+    loaded = _load_yaml(path) if path else None
+    if loaded is None:
         return dict(DEFAULT_SEVERITY)
     merged = dict(DEFAULT_SEVERITY)
     for key, value in loaded.items():
-        if not isinstance(value, dict):
-            continue
-        level = str(value.get("level") or "unknown")
-        if level not in SEVERITY_ORDER:
-            log.warning("entity_config_bad_level type=%s level=%s", key, level)
-            continue
-        try:
-            score = float(value.get("score") or 0.0)
-        except (TypeError, ValueError):
-            score = 0.0
-        merged[str(key)] = (level, score)
+        entry = _entry(value)
+        if entry is not None:
+            merged[str(key)] = entry
     return merged
 
 

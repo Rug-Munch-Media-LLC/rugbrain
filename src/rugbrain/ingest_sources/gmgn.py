@@ -1,44 +1,32 @@
-"""gmgn — live Solana/BSC launchpad + smart-money signal into the corpus.
+"""gmgn — live launchpad token + creator snapshots into the corpus.
 
-WHY THIS SOURCE EXISTS
-    The gmgn MCP answers a *live* question ("what is trending right now") and is
-    worthless to the corpus: the answer is stale in thirty seconds and the free
-    tier is small and rate-limited. What the corpus needs is the durable, citable form
-    — a timestamped row per token that carries its own price, liquidity, volume
-    and holder count, plus the wallet-side facts (who launched it, how their last
-    launches did). That is what this source emits.
+A live MCP answers "what is trending now" and is worth nothing to a corpus: it
+is stale in thirty seconds. This source emits the durable, citable form instead —
+one timestamped doc per token carrying its price, liquidity, volume and holders,
+plus one per observed creator wallet.
 
-    It is deliberately NOT a mirror of every endpoint. Three shapes only:
-      * ``token_snapshot``    — one doc per trending/bonded token, with its metrics
-      * ``creator_profile``   — one doc per creator wallet we actually observed
-      * ``smart_money_flow``  — one doc per chain summarising the tag feeds
+Shapes: ``token_snapshot`` (per token), ``creator_profile`` (per creator).
 
-Design rules, matching ``base.py``:
-  * Fail-open: any fetch/parse failure logs a warning and returns ``[]``.
-  * Deterministic ``doc_id``: ``gmgn:<kind>:<stable key>:<content hash>`` so a
-    re-ingest is idempotent and a changed metric produces a new doc rather than
-    silently overwriting history.
-  * Credentials: the GMGN API key, read from the path in ``GMGN_API_KEY_FILE``
-    or from ``GMGN_API_KEY`` — never logged, never embedded in a doc. The path is
-    configuration, not a constant: this repo is public and an internal absolute
-    path in source is exactly what the methodology gate blocks.
-  * Rate discipline: this source inherits the provider's (small) quota, so it
-    fetches a fixed, minimal set of endpoints per run and no more. It does NOT
-    loop over tokens calling per-token endpoints — that is how the quota is lost.
+Contract, per ``base.py``:
+  * Fail-open — any fetch/parse failure logs and returns ``[]``.
+  * Idempotent — ``doc_id`` embeds a content hash, so a changed metric produces a
+    new doc rather than overwriting history.
+  * Credentials — key from ``GMGN_API_KEY_FILE`` or ``GMGN_API_KEY``; never
+    logged, never in a doc. The path is configuration, not a constant.
+  * Rate discipline — a fixed, minimal endpoint set per run. It never loops over
+    tokens calling per-token endpoints; that is how the provider quota is lost.
 """
 
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 import time
-import uuid
-from datetime import UTC, datetime
 from typing import Any
 
 import httpx
 
+from rugbrain.ingest_sources import gmgn_fetch as fetch
 from rugbrain.ingest_sources.base import IngestDoc, Source
 
 DEFAULT_COLLECTION = "market_data"
@@ -81,30 +69,60 @@ def _key() -> str:
     return ""
 
 
-def _auth_query() -> dict[str, Any]:
-    """`timestamp` is +/-5 s, `client_id` is a 7 s replay nonce — never cached."""
-    return {
-        "timestamp": int(datetime.now(UTC).timestamp()),
-        "client_id": str(uuid.uuid4()),
-    }
-
-
-def _unwrap(body: Any) -> Any:
-    """GMGN nests {code, data:{code, data:{rank:[…]}}} — take the inner payload."""
-    if not isinstance(body, dict):
-        return None
-    if body.get("code") not in (0, None):
-        return None
-    inner = body.get("data")
-    if isinstance(inner, dict) and "code" in inner:
-        if inner.get("code") not in (0, None):
-            return None
-        return inner.get("data")
-    return inner
-
-
 def _hash(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+#: Fields carried into metadata/doc, in render order. One table, so adding a
+#: metric is a row here rather than another branch in the renderer.
+_METRIC_LABELS: tuple[tuple[str, str], ...] = (
+    ("price", "Price USD"),
+    ("price_change_percent", "24h change %"),
+    ("volume", "Volume USD"),
+    ("liquidity", "Liquidity USD"),
+    ("market_cap", "Market cap USD"),
+    ("holder_count", "Holders"),
+    ("swaps", "Swaps"),
+    ("launchpad_platform", "Launchpad"),
+)
+
+
+def _paid_promotion(row: dict[str, Any]) -> bool | None:
+    """True only when the source itself marks promotion; None when it says nothing.
+
+    `None` and `False` are different claims: "upstream did not mark this" is not
+    "we checked and it is unpaid".
+    """
+    if "dexscr_ad" not in row and "dexscr_boost_fee" not in row:
+        return None
+    try:
+        fee = float(row.get("dexscr_boost_fee") or 0)
+    except (TypeError, ValueError):
+        fee = 0.0
+    return bool(row.get("dexscr_ad")) or fee > 0
+
+
+def _metrics(row: dict[str, Any]) -> dict[str, Any]:
+    """The metric subset of a rank row, plus the paid flag when upstream declares it."""
+    out = {key: row.get(key) for key, _ in _METRIC_LABELS}
+    if "total_supply" in row:
+        out["total_supply"] = row["total_supply"]
+    paid = _paid_promotion(row)
+    if paid is not None:
+        out["paid_promotion"] = paid
+    return out
+
+
+def _render(head: str, window: str, metrics: dict[str, Any]) -> str:
+    """The citable prose: one line per present metric, paid promotion last."""
+    lines = [f"{head} — trending window {window}."]
+    for key, label in _METRIC_LABELS:
+        value = metrics.get(key)
+        if value not in (None, "", 0):
+            lines.append(f"{label}: {value}")
+    if metrics.get("paid_promotion"):
+        lines.append("Paid DEX promotion: yes (source-marked)")
+    return "\n".join(lines)
 
 
 def token_doc(row: dict[str, Any], chain: str, window: str) -> IngestDoc | None:
@@ -114,41 +132,9 @@ def token_doc(row: dict[str, Any], chain: str, window: str) -> IngestDoc | None:
         return None
     symbol = str(row.get("symbol") or "").strip()
     name = str(row.get("name") or "").strip()
-    metrics = {
-        "price": row.get("price"),
-        "price_change_percent": row.get("price_change_percent"),
-        "volume": row.get("volume"),
-        "liquidity": row.get("liquidity"),
-        "market_cap": row.get("market_cap"),
-        "holder_count": row.get("holder_count"),
-        "swaps": row.get("swaps"),
-        "total_supply": row.get("total_supply"),
-        "launchpad_platform": row.get("launchpad_platform"),
-        "progress": row.get("progress"),
-    }
-    # `paid` is only ever what upstream declares — never inferred.
-    if "dexscr_ad" in row or "dexscr_boost_fee" in row:
-        metrics["paid_promotion"] = (
-            bool(row.get("dexscr_ad")) or float(row.get("dexscr_boost_fee") or 0) > 0
-        )
-
+    metrics = _metrics(row)
     head = f"GMGN {chain} token {symbol or name or address} ({address})"
-    lines = [f"{head} — trending window {window}."]
-    for label, value in (
-        ("Price USD", metrics["price"]),
-        ("24h change %", metrics["price_change_percent"]),
-        ("Volume USD", metrics["volume"]),
-        ("Liquidity USD", metrics["liquidity"]),
-        ("Market cap USD", metrics["market_cap"]),
-        ("Holders", metrics["holder_count"]),
-        ("Swaps", metrics["swaps"]),
-        ("Launchpad", metrics["launchpad_platform"]),
-    ):
-        if value not in (None, "", 0):
-            lines.append(f"{label}: {value}")
-    if metrics.get("paid_promotion"):
-        lines.append("Paid DEX promotion: yes (source-marked)")
-    content = "\n".join(lines)
+    content = _render(head, window, metrics)
     return IngestDoc(
         content=content,
         doc_id=f"gmgn:token:{chain}:{address}:{_hash(content)}",
@@ -168,17 +154,16 @@ def token_doc(row: dict[str, Any], chain: str, window: str) -> IngestDoc | None:
 
 
 class GmgnSource(Source):
-    """Live launchpad + smart-money signal from the GMGN OpenAPI.
+    """Live launchpad token + creator snapshots. Transport lives in `gmgn_fetch`.
 
-    Emits ``token_snapshot`` docs into ``market_data``. Wallet/creator inputs are
-    read from ``GMGN_WATCH_WALLETS`` (comma-separated) so the source stays
-    deterministic and cheap: it never guesses which wallets matter.
+    Reads only: this source never writes the entity registry, and it never
+    guesses a metric the provider did not return.
     """
 
     name = "gmgn"
     doc_type = "token_snapshot"
     default_collection = DEFAULT_COLLECTION
-    description = "GMGN trending/bonded token snapshots + creator history (market_data)"
+    description = "GMGN trending token snapshots + creator history (market_data)"
     timeout = 20.0
 
     async def _fetch(self, client: httpx.AsyncClient, limit: int | None) -> list[IngestDoc]:
@@ -186,73 +171,24 @@ class GmgnSource(Source):
         if not key:
             log_warning("no GMGN API key; skipping")
             return []
-        wanted = limit or RANK_LIMIT
+        wanted = limit or fetch.RANK_LIMIT
         docs: list[IngestDoc] = []
-        for chain in CHAINS:
-            for window in WINDOWS:
-                rows = await self._rank(client, key, chain, window)
-                for row in rows[:wanted]:
-                    doc = token_doc(row, chain, window)
-                    if doc is not None:
-                        docs.append(doc)
-        docs.extend(await self._creators(client, key))
+        for chain in fetch.CHAINS:
+            for window in fetch.WINDOWS:
+                rows = await fetch.rank_rows(client, key, chain, window, self.timeout)
+                docs.extend(
+                    doc
+                    for row in rows[:wanted]
+                    if (doc := token_doc(row, chain, window)) is not None
+                )
+        for wallet in fetch.watched_wallets():
+            payload = await fetch.creator_payload(client, key, wallet, self.timeout)
+            doc = creator_doc(wallet, payload)
+            if doc is not None:
+                docs.append(doc)
         if not docs:
             log_warning("gmgn produced no docs")
         return docs
-
-    async def _rank(
-        self, client: httpx.AsyncClient, key: str, chain: str, window: str
-    ) -> list[dict[str, Any]]:
-        query = {
-            "chain": chain,
-            "interval": window,
-            "orderby": "swaps",
-            "direction": "desc",
-            "limit": RANK_LIMIT,
-            **_auth_query(),
-        }
-        try:
-            resp = await client.get(
-                BASE + "/v1/market/rank",
-                params=query,
-                headers={"X-APIKEY": key, "User-Agent": "RMI-RagBrain/0.1"},
-                timeout=self.timeout,
-            )
-            payload = _unwrap(resp.json()) if resp.status_code == 200 else None
-        except Exception as exc:
-            log_warning(f"rank fetch failed chain={chain} window={window} err={str(exc)[:120]}")
-            return []
-        if not isinstance(payload, dict):
-            return []
-        rows = payload.get("rank")
-        return [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
-
-    async def _creators(self, client: httpx.AsyncClient, key: str) -> list[IngestDoc]:
-        """Creator history for explicitly watched wallets only.
-
-        One request per wallet. `GMGN_WATCH_WALLETS` is opt-in precisely because
-        the provider's quota is small — a source that swept every creator it saw
-        would exhaust it for the whole fleet.
-        """
-        wallets = [w.strip() for w in os.getenv("GMGN_WATCH_WALLETS", "").split(",") if w.strip()]
-        out: list[IngestDoc] = []
-        for wallet in wallets[:3]:
-            query = {"chain": "sol", "wallet_address": wallet, "limit": 5, **_auth_query()}
-            try:
-                resp = await client.get(
-                    BASE + "/v1/user/created_tokens",
-                    params=query,
-                    headers={"X-APIKEY": key, "User-Agent": "RMI-RagBrain/0.1"},
-                    timeout=self.timeout,
-                )
-                payload = _unwrap(resp.json()) if resp.status_code == 200 else None
-            except Exception as exc:
-                log_warning(f"creator fetch failed wallet={wallet[:8]} err={str(exc)[:120]}")
-                continue
-            doc = creator_doc(wallet, payload)
-            if doc is not None:
-                out.append(doc)
-        return out
 
 
 def creator_doc(wallet: str, payload: Any) -> IngestDoc | None:
@@ -302,4 +238,4 @@ def log_warning(msg: str) -> None:
     logging.getLogger(__name__).warning("gmgn_source: %s", msg)
 
 
-__all__ = ["GmgnSource", "creator_doc", "json", "token_doc"]
+__all__ = ["GmgnSource", "creator_doc", "token_doc"]

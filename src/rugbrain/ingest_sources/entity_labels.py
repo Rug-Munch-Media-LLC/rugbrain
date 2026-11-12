@@ -57,6 +57,37 @@ def _hash(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 
+def _as_float(value: Any) -> float:
+    """Float or 0.0. A bad cell must not drop the whole address."""
+    try:
+        return float(value or 0.0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _content(fields: dict[str, Any]) -> str:
+    """The embedded prose for one address — only the fields that are present.
+
+    Takes the mapped row rather than seven positional arguments: the fields are
+    a record, and a caller that must remember their order will eventually get it
+    wrong.
+    """
+    lines = [
+        f"Entity registry entry for address {fields['address']} on {fields['chain']}.",
+        f"Entity type: {fields['kind']}.",
+    ]
+    for key, label in (
+        ("label", "Label type"),
+        ("name", "Known as"),
+        ("source", "Attributed by source"),
+    ):
+        value = fields[key]
+        if value and value != "unknown":
+            lines.append(f"{label}: {value}.")
+    lines.append(f"Attribution confidence: {fields['confidence']:.2f}.")
+    return "\n".join(lines)
+
+
 def row_to_doc(row: tuple[Any, ...]) -> IngestDoc | None:
     """One registry row -> one address-level IngestDoc. Pure, unit-testable."""
     address, chain_id, entity_type, label_type, name, source, confidence = row
@@ -68,21 +99,18 @@ def row_to_doc(row: tuple[Any, ...]) -> IngestDoc | None:
     label = str(label_type or "")
     who = str(name or "").strip()
     src = str(source or "")
-    try:
-        conf = float(confidence or 0.0)
-    except (TypeError, ValueError):
-        conf = 0.0
-
-    lines = [f"Entity registry entry for address {address} on {chain}."]
-    lines.append(f"Entity type: {kinds}.")
-    if label and label != "unknown":
-        lines.append(f"Label type: {label}.")
-    if who:
-        lines.append(f"Known as: {who}.")
-    if src:
-        lines.append(f"Attributed by source: {src}.")
-    lines.append(f"Attribution confidence: {conf:.2f}.")
-    content = "\n".join(lines)
+    conf = _as_float(confidence)
+    content = _content(
+        {
+            "address": address,
+            "chain": chain,
+            "kind": kinds,
+            "label": label,
+            "name": who,
+            "source": src,
+            "confidence": conf,
+        }
+    )
     return IngestDoc(
         content=content,
         doc_id=f"entity_labels:{chain}:{address}:{_hash(content)}",
