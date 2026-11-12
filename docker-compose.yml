@@ -83,7 +83,7 @@ services:
     networks:
       - rmi_network
     volumes:
-      # NOTE: reranking now uses the self-hosted Qwen3-Reranker-8B (llama.cpp:8003).
+      # NOTE: reranking uses a hosted Qwen3-Reranker-8B cross-encoder.
       # NOTE: served from /path/to/hf-cache (world-readable) and mounted
       # at /opt/hf-cache (NOT /root/.cache) because the image's /root is 0700
       # root-owned — the non-root container user (rmi, uid 999) cannot traverse
@@ -117,26 +117,35 @@ services:
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://rmi-otel-collector:4317
       - CORS_ORIGINS=${CORS_ORIGINS:-*}
       - HF_HOME=/opt/hf-cache
-      # 2026-11-04 measured on Talos: :8004 is Qwen3-Embedding-8B @ 4096-d
-      # (the 0.6B/1024 lane is :8024 and belongs to supermemory). Hosted rungs
-      # (siliconflow/deepinfra) are out of credit, so the local 4096 lane is the
-      # working default and the paid rungs stay behind it.
-      - EMBED_PROVIDER=${EMBED_PROVIDER:-local}
+      # The `local` default is RETIRED: startup_checks refuses to boot on
+      # EMBED_PROVIDER in (int, local), so a `local` default could only ever work
+      # for a container whose image predated that check - which is the drifted
+      # state this line had. The corpus lane is the hosted 4096 one; a local
+      # 1024 lane belongs to a different store and must never be the default.
+      - EMBED_PROVIDER=${EMBED_PROVIDER:-siliconflow}
       - RERANK_HOSTED=${RERANK_HOSTED:-0}
-      # 2026-10-25 (measured): RAG_EMBED_BACKEND=int in .env.rag pinned the chain to ONE
-      # rung, so a 1024d answer from :8004 was refused by width_guard and every search
-      # 503'd with chain=('int',). The chain and the 8B/4096 endpoint are compose-owned
-      # so an env_file cannot re-pin the chain or point it at the 0.6B/1024 lane.
-      # Corpus embed chain: auto = siliconflow(.com,4096) -> local :8024(8B,4096) -> deepinfra -> openrouter.
-      # Never :8004 (0.6B/1024) — that lane belongs to supermemory; the width guard refuses 1024.
+      # The corpus embed chain is `auto`: hosted 4096 first, then a local 4096
+      # rung, then the remaining hosted fallbacks. An env_file must not be able to
+      # re-pin it to a single rung — pinning caused every search to 503 when that
+      # rung answered in a different width (the width guard refuses a mismatch
+      # rather than silently mixing spaces).
+      #
+      # A local 1024 lane belongs to a DIFFERENT store (memory), never to the
+      # corpus: same model family at half the width is still a different vector
+      # space, and cosine across spaces is meaningless.
       - RAG_EMBED_BACKEND=${RAG_EMBED_BACKEND:-auto}
-      - QWEN_EMBED_URL=${QWEN_EMBED_URL:-http://172.18.0.1:8004/v1}
+      # No endpoint default here: the deployment owns the URL (see
+      # DEEPINFRA_EMBED_URL below for the same rule and the hang it prevented).
+      # A compose default that names one lane is how a dead listener became a
+      # silent 45 s hang instead of a visible config error.
+      - QWEN_EMBED_URL=${QWEN_EMBED_URL:-}
       # 2026-10-22: this line used to default DEEPINFRA_EMBED_URL to the dead
-      # local :8025 listener, so the hosted lane silently POSTed into a socket
+      # a dead local listener, so the hosted lane silently POSTed into a socket
       # that accepts and never answers (45 s hang, then fall-through). It now
       # has NO value here: .env.rag owns the endpoint, single source of truth.
       - DEEPINFRA_EMBED_MODEL=${DEEPINFRA_EMBED_MODEL:-Qwen/Qwen3-Embedding-8B}
-      # local :8003 rerank lane RETIRED 2026-10-11 — hosted Qwen3-Reranker-8B only
+      # A local small rerank lane is RETIRED: the corpus router reranks with the
+      # hosted 8B cross-encoder, and a 0.6B head is memory-only (not corpus-valid).
       - RERANKER_TIMEOUT=30
       - PRESIDIO_URL=http://presidio:8090
       # DuckDB query endpoint (/api/v1/rag/query) — B2 permanence snapshots.
@@ -193,13 +202,15 @@ services:
       - OTEL_ENABLED=true
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://rmi-otel-collector:4317
       - HF_HOME=/opt/hf-cache
-      # local 4B llama.cpp lane RETIRED 2026-10-11 — DeepInfra 8B canonical only
+      # A local 4B embed lane is RETIRED: the corpus uses the 8B family only.
       # Tiered embed lane (2026-09-21): HF-opportunistic -> DeepInfra -> local.
       # Embedding provider — see rag-api service for semantics.
       # rag-ingest is the BULK worker: default to DeepInfra (same model,
       # ~80x faster) so heavy ingestion never saturates the local server.
       - EMBED_PROVIDER=${EMBED_PROVIDER:-deepinfra}
-      - DEEPINFRA_EMBED_URL=${DEEPINFRA_EMBED_URL:-http://172.18.0.1:8025/v1/embeddings}
+      # Deployment owns this URL; a compose default naming one listener is how a
+      # dead port became a silent hang instead of a visible config error.
+      - DEEPINFRA_EMBED_URL=${DEEPINFRA_EMBED_URL:-}
       - DEEPINFRA_EMBED_MODEL=${DEEPINFRA_EMBED_MODEL:-Qwen/Qwen3-Embedding-8B}
     volumes:
       - /path/to/hf-cache:/opt/hf-cache:ro
