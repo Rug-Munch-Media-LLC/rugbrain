@@ -89,6 +89,16 @@ ignore = ["E501", "B008", "S101", "N818", "S110", "S112", "RUF002", "RUF003"]
 # token names, fullwidth CJK punctuation copied from the source CSV) — the
 # secret-scanner and ambiguity heuristics misfire on those literals only.
 "tests/test_corpora_ingest.py" = ["S105", "RUF001"]
+# S105 (hardcoded-password-string) fires on the WORD, not a value. Verified per case:
+#   * `TOKEN_ENV` / `TOKEN_FILE_ENV` name env vars holding a PATH, not a credential
+#     — github_auth.py reads the value from the environment.
+#   * `token_address` is a token CONTRACT address in fixture data.
+# Per-site `# nosec` comments would teach readers to ignore the rule while adding
+# seven lines of noise, so the ignore is scoped per file with the reason here.
+"src/rugbrain/ingest_sources/github_auth.py" = ["S105"]
+"tests/test_collect_promotions.py" = ["S105"]
+"tests/test_rug_events.py" = ["S105"]
+"tests/test_trending_discovery.py" = ["S105"]
 "src/rugbrain/firehose/direct_sources.py" = ["S314"]
 # CLI entry points are invoked as files, not imported as modules (dash naming
 # matches the sibling run-eval-*.sh scripts).
