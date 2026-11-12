@@ -31,7 +31,7 @@ from typing import Any
 import requests
 from qdrant_client import QdrantClient
 
-from rugbrain.dim_drift import DEFAULT_QDRANT_URL
+from rugbrain.dimdrift import DEFAULT_QDRANT_URL
 
 # Allow importing the shared B2 helper module (scripts/b2_common.py)
 sys.path.insert(0, str(Path(__file__).resolve().parent))

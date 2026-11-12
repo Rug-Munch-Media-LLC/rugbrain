@@ -31,14 +31,14 @@ import os
 from datetime import UTC, datetime
 from typing import Any
 
-from rugbrain.news_clustering import (
+from rugbrain.newsflow.clustering import (
     CLUSTER_THRESHOLD,
     Story,
     StorySource,
     build_story,
     cluster_articles,
 )
-from rugbrain.news_ranking import (
+from rugbrain.newsflow.ranking import (
     find_matching_story,
     rank_story,
     store_story,

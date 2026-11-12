@@ -1,4 +1,4 @@
-"""Tests for news story clustering (rugbrain.news_clustering)."""
+"""Tests for news story clustering (rugbrain.newsflow.clustering)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-news_clustering = _il.import_module("rugbrain.news_clustering")
+news_clustering = _il.import_module("rugbrain.newsflow.clustering")
 g = news_clustering
 nc = news_clustering
 nc = news_clustering

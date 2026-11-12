@@ -85,6 +85,10 @@ ignore = ["E501", "B008", "S101", "N818", "S110", "S112", "RUF002", "RUF003"]
 [tool.ruff.lint.per-file-ignores]
 # Tests use deliberate importlib-import patterns and unused loop vars for data-driven asserts
 "tests/*" = ["E402", "B007"]
+# S310 asks "could a caller-supplied scheme reach urlopen?". Here it cannot: the URL is
+# the module constant TOKENS_URL with address segments passed through `quote()`. The
+# endpoint is a fixed public API, so this is the one shape the rule does not apply to.
+"src/rugbrain/token_identity/fetch_pairs.py" = ["S310"]
 # corpora fixtures embed real upstream rows (contract addresses, bilingual
 # token names, fullwidth CJK punctuation copied from the source CSV) — the
 # secret-scanner and ambiguity heuristics misfire on those literals only.

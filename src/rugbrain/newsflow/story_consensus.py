@@ -1,13 +1,13 @@
 """Factual-consensus scoring for a story's sources.
 
-Split out of :mod:`rugbrain.news_clustering` (2026-10-25, size ratchet).
+Split out of :mod:`rugbrain.newsflow.clustering` (2026-10-25, size ratchet).
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-from rugbrain.news_cluster_core import StorySource, _clamp
+from rugbrain.newsflow.cluster_core import StorySource, _clamp
 
 
 def _factual_consensus(sources: list[StorySource]) -> tuple[float, dict[str, Any]]:

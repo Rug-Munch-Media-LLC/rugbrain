@@ -1,4 +1,4 @@
-"""Tests for the unified news feed API (rugbrain.news_feed).
+"""Tests for the unified news feed API (rugbrain.newsflow.feed).
 
 Contract rewritten 2026-08-25: the module was replaced by the unified
 feed implementation (commit 3e62fa2) serving ``/api/v1/feed/all`` +
@@ -29,7 +29,7 @@ from httpx import ASGITransport, AsyncClient
 def client() -> Any:
     from fastapi import FastAPI
 
-    from rugbrain.news_feed import news_feed_router
+    from rugbrain.newsflow.feed import news_feed_router
 
     app = FastAPI()
     app.include_router(news_feed_router)

@@ -7,16 +7,16 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from rugbrain.dim_drift_classify import _classification, _prose_claim
-from rugbrain.dim_drift_files import _iter_comments, _relative
-from rugbrain.dim_drift_nodes import (
+from rugbrain.dimdrift.classify import _classification, _prose_claim
+from rugbrain.dimdrift.files import _iter_comments, _relative
+from rugbrain.dimdrift.nodes import (
     _CALL_ENV,
     _dict_keys,
     _docstring_nodes,
     _index_env_defaults,
     _model_ref_of,
 )
-from rugbrain.dim_drift_shapes import (
+from rugbrain.dimdrift.shapes import (
     _dict_size_bindings,
     _is_arithmetic_operand,
     _is_dim_shaped,

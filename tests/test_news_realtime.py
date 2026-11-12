@@ -1,4 +1,4 @@
-"""Tests for real-time news story updates (rugbrain.news_realtime)."""
+"""Tests for real-time news story updates (rugbrain.newsflow.realtime)."""
 
 from __future__ import annotations
 
@@ -8,11 +8,11 @@ from typing import Any
 
 import pytest
 
-news_realtime = _il.import_module("rugbrain.news_realtime")
+news_realtime = _il.import_module("rugbrain.newsflow.realtime")
 
 mod = news_realtime
 nrt = news_realtime
-from rugbrain.news_clustering import Story, StorySource
+from rugbrain.newsflow.clustering import Story, StorySource
 
 # ── publish_story_update ──────────────────────────────────────────────────
 
@@ -112,7 +112,7 @@ async def test_process_news_batch_creates_story(monkeypatch: pytest.MonkeyPatch)
     async def fake_cluster_articles(
         articles: Any, threshold: float = 0.72
     ) -> Any:
-        from rugbrain.news_clustering import build_story
+        from rugbrain.newsflow.clustering import build_story
 
         return [build_story(articles)]
 
@@ -126,8 +126,8 @@ async def test_process_news_batch_creates_story(monkeypatch: pytest.MonkeyPatch)
     async def fake_publish(story: Any) -> Any:
         return True
 
-    import rugbrain.news_ranking as rk
-    import rugbrain.news_realtime as mod
+    import rugbrain.newsflow.ranking as rk
+    import rugbrain.newsflow.realtime as mod
 
     monkeypatch.setattr(mod, "find_matching_story", fake_find_matching)
     monkeypatch.setattr(mod, "cluster_articles", fake_cluster_articles)
@@ -185,7 +185,7 @@ async def test_process_news_batch_extends_existing(monkeypatch: pytest.MonkeyPat
     async def fake_publish(story: Any) -> Any:
         return True
 
-    import rugbrain.news_realtime as mod
+    import rugbrain.newsflow.realtime as mod
 
     monkeypatch.setattr(mod, "find_matching_story", fake_find_matching)
     monkeypatch.setattr(mod, "rank_story", fake_rank_story)

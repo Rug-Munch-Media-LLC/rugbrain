@@ -17,8 +17,8 @@ the stable import surface:
 
 from __future__ import annotations
 
-from rugbrain.news_cluster_articles import cluster_articles
-from rugbrain.news_cluster_core import (
+from rugbrain.newsflow.cluster_articles import cluster_articles
+from rugbrain.newsflow.cluster_core import (
     CLUSTER_THRESHOLD,
     EMBED_DIM,
     MAX_STORY_SOURCES,
@@ -29,8 +29,8 @@ from rugbrain.news_cluster_core import (
     cosine_similarity,
     embed_titles,
 )
-from rugbrain.news_story_build import build_story
-from rugbrain.news_story_sources import _parse_dt as _parse_dt
+from rugbrain.newsflow.story_build import build_story
+from rugbrain.newsflow.story_sources import _parse_dt as _parse_dt
 
 __all__ = [
     "CLUSTER_THRESHOLD",

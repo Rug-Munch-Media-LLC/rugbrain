@@ -7,7 +7,7 @@
     python3 scripts/check_dim_drift.py --json       # machine-readable
 
 READ-ONLY BY CONSTRUCTION. Qdrant :6334 is production: this script issues GET
-and nothing else, and the module it calls (:mod:`rugbrain.dim_drift`) contains
+and nothing else, and the module it calls (:mod:`rugbrain.dimdrift`) contains
 no write, create or delete path.
 
 Exit codes
@@ -32,7 +32,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
-from rugbrain.dim_drift import (  # noqa: E402
+from rugbrain.dimdrift import (  # noqa: E402
     CANONICAL_DIM,
     canonical_model,
     retired_dims,

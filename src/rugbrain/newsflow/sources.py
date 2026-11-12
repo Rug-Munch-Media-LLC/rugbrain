@@ -237,7 +237,7 @@ EXTENDED_SOURCE_ALIASES: dict[str, str] = {
 
 
 #: domain -> political/editorial leaning ("left" | "center" | "right" | "unknown").
-#: Used by the news story engine (rugbrain.news_clustering) to compute the
+#: Used by the news story engine (rugbrain.newsflow.clustering) to compute the
 #: per-story bias distribution. Unknown/missing domains default to "unknown"
 #: and are excluded from left/center/right percentages.
 EXTENDED_SOURCE_LEANINGS: dict[str, str] = {

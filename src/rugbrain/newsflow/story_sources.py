@@ -1,6 +1,6 @@
 """Story source extraction and timeline helpers.
 
-Split out of :mod:`rugbrain.news_clustering` (2026-10-25, size ratchet).
+Split out of :mod:`rugbrain.newsflow.clustering` (2026-10-25, size ratchet).
 """
 
 from __future__ import annotations
@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from rugbrain.news_cluster_core import StorySource
+from rugbrain.newsflow.cluster_core import StorySource
 
 
 def _parse_dt(value: Any) -> datetime | None:
@@ -29,7 +29,7 @@ def _sources_from_articles(
 ) -> list[StorySource]:
     """Map raw article dicts to StorySource entries with credibility/leaning."""
     from rugbrain.news_rating import domain_from_url, source_reputation_score
-    from rugbrain.news_sources import EXTENDED_SOURCE_LEANINGS
+    from rugbrain.newsflow.sources import EXTENDED_SOURCE_LEANINGS
     from rugbrain.sentiment_engine import analyze_text_sentiment
 
     sources: list[StorySource] = []

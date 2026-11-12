@@ -8,13 +8,13 @@ import urllib.request
 from collections.abc import Sequence
 from typing import Any
 
-from rugbrain.dim_drift_registry import (
+from rugbrain.dimdrift.registry import (
     _READ_ONLY,
     _REQUEST_TIMEOUT,
     CANONICAL_DIM,
     default_qdrant_url,
 )
-from rugbrain.dim_drift_types import LiveCheck
+from rugbrain.dimdrift.types import LiveCheck
 from rugbrain.qdrant_store.collection_schema import dense_vector_dimensions
 
 # ── Live half ──────────────────────────────────────────────────────────────

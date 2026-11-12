@@ -33,7 +33,7 @@ import time
 import aiohttp
 from qdrant_client import AsyncQdrantClient, models
 
-from rugbrain.dim_drift import DEFAULT_QDRANT_URL
+from rugbrain.dimdrift import DEFAULT_QDRANT_URL
 
 QDRANT_URL = os.getenv("QDRANT_URL", DEFAULT_QDRANT_URL)
 COLLECTION = os.getenv("RAG_COLLECTION", "crypto_intelligence")

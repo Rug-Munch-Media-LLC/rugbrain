@@ -1,6 +1,6 @@
 """News clustering core: models, the embedder seam and title clustering.
 
-Split out of :mod:`rugbrain.news_clustering` (2026-10-25, size ratchet).
+Split out of :mod:`rugbrain.newsflow.clustering` (2026-10-25, size ratchet).
 """
 
 from __future__ import annotations
@@ -73,7 +73,7 @@ class Story(BaseModel):
     topics: list[str] = Field(default_factory=list)
     created_at: str = Field(default_factory=lambda: datetime.now(UTC).isoformat())
     updated_at: str = Field(default_factory=lambda: datetime.now(UTC).isoformat())
-    # Ranking fields (filled by rugbrain.news_ranking).
+    # Ranking fields (filled by rugbrain.newsflow.ranking).
     axes: dict[str, float] = Field(default_factory=dict)
     composite_score: float = 0.0
     velocity: float = 0.0  # sources/hour — trending signal

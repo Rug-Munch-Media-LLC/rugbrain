@@ -25,7 +25,7 @@ the feed API can filter and sort without loading every payload.
 
 Usage::
 
-    from rugbrain.news_ranking import rank_and_store_story
+    from rugbrain.newsflow.ranking import rank_and_store_story
 
     story = await rank_and_store_story(story)          # rerank + score + store
     feed = await ranked_feed(topic="security")         # ranked stories
@@ -42,7 +42,7 @@ from typing import Any
 import httpx
 
 from rugbrain.dim_policy import COLLECTION_DIM
-from rugbrain.news_clustering import Story, StorySource, cosine_similarity
+from rugbrain.newsflow.clustering import Story, StorySource, cosine_similarity
 from rugbrain.qdrant_store.news_lane import news_collection
 from rugbrain.rerank_endpoint import rerank_endpoint
 

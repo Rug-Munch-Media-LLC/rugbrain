@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from rugbrain.dim_drift_nodes import _model_ref_of
-from rugbrain.dim_drift_registry import (
+from rugbrain.dimdrift.nodes import _model_ref_of
+from rugbrain.dimdrift.registry import (
     _MANIFEST_FIELD_NAMES,
     _STALE_PROSE_TOKENS,
 )
-from rugbrain.dim_drift_shapes import _is_dim_shaped, _is_registry_named
+from rugbrain.dimdrift.shapes import _is_dim_shaped, _is_registry_named
 
 
 def _classification(

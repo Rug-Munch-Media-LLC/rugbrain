@@ -5,8 +5,8 @@ from __future__ import annotations
 import ast
 from collections.abc import Mapping
 
-from rugbrain.dim_drift_nodes import _slot_of
-from rugbrain.dim_drift_registry import (
+from rugbrain.dimdrift.nodes import _slot_of
+from rugbrain.dimdrift.registry import (
     _DIM_NAME_TOKENS,
     _REGISTRY_NAME_TOKENS,
     MODEL_DIMS,
