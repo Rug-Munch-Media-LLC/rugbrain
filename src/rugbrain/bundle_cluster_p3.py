@@ -1,5 +1,7 @@
 """bundle_cluster.py split part: CLUSTER_LABEL_TEMPLATES, auto_label_cluster, find_similar_clusters."""
+
 from typing import Any
+
 from .bundle_cluster_p2 import embed_cluster_profile  # noqa: F401
 
 CLUSTER_LABEL_TEMPLATES: list[dict[str, Any]] = [
@@ -91,6 +93,7 @@ CLUSTER_LABEL_TEMPLATES: list[dict[str, Any]] = [
     },
 ]
 
+
 async def auto_label_cluster(
     cluster: dict[str, Any],
     cluster_vector: list[float],
@@ -163,6 +166,7 @@ Common tokens: {", ".join(cluster.get("common_tokens", [])[:5])}."""
         "all_labels": matches[:3],
         "cluster_size": cluster.get("size", 0),
     }
+
 
 async def find_similar_clusters(
     target_cluster: dict[str, Any],

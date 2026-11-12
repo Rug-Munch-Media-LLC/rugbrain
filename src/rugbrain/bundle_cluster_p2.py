@@ -1,8 +1,11 @@
 """bundle_cluster.py split part: embed_cluster_profile."""
-from typing import Any
+
 import hashlib
 import json
+from typing import Any
+
 import numpy as np
+
 
 def embed_cluster_profile(cluster: dict[str, Any]) -> list[float]:
     """
