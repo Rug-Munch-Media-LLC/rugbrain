@@ -17,9 +17,30 @@ import json
 import sys
 from pathlib import Path
 
+def _canon_thresholds() -> tuple[int, int]:
+    """(max_file_lines_hard, max_func_lines_hard) from the ONE canonical manifest.
+
+    NO GATE HARDCODES A NUMBER (2026-11-12). The fleet measured 45 of 45 repos
+    drifting, four distinct hashes of the same gate file in circulation, because a
+    number copied from a doc outlives the doc. A missing manifest is fatal rather
+    than defaulted: falling back to a number recreates the drift.
+    """
+    import json as _json
+    from pathlib import Path as _P
+
+    for parent in [_P(__file__).resolve(), *_P(__file__).resolve().parents]:
+        candidate = parent / "standards" / "quality-thresholds.json"
+        if candidate.is_file():
+            limits = _json.loads(candidate.read_text(encoding="utf-8"))["thresholds"]
+            return int(limits["max_file_lines_hard"]), int(limits["max_func_lines_hard"])
+    raise SystemExit(
+        "FATAL: cannot find standards/quality-thresholds.json; refusing to guess a limit"
+    )
+
+
 ADVISORY_THRESHOLD = 150
-FAIL_THRESHOLD = 200
-GOD_THRESHOLD = 500
+FAIL_THRESHOLD = _canon_thresholds()[0]
+GOD_THRESHOLD = _canon_thresholds()[1]
 DEFAULT_BASELINE = "scripts/structure-baseline.json"
 
 _SKIP = ".git .hg .svn node_modules __pycache__ .venv venv dist build .mypy_cache .ruff_cache .pytest_cache site-packages mutants .tox .nox htmlcov .next coverage .openhands"
@@ -118,6 +139,53 @@ def write_baseline(path: Path, sizes: dict[str, int]) -> None:
     path.write_text(json.dumps(payload, indent=1) + "\n")
 
 
+def _is_test_file(rel: str) -> bool:
+    """In a test module a 'function' is a test case, not a responsibility."""
+    name = rel.rsplit("/", 1)[-1]
+    return name.startswith("test_") or "/tests/" in rel or rel.startswith("tests/")
+
+
+def _structure(rel: str) -> dict:
+    """Structural facts for one repo-relative path, or {} when unreadable."""
+    import structure_metrics as sm
+
+    candidate = Path(__file__).resolve().parent.parent / rel
+    return (sm.inspect_file(candidate) or {}) if candidate.is_file() else {}
+
+
+def _why_structural(facts: dict) -> str:
+    """The structural reason a file failed, in the rule's own terms.
+
+    Never a line count: '194 lines' teaches a reader to shave lines, which is the
+    behaviour MODULE-BOUNDARIES R4 forbids.
+    """
+    import structure_metrics as sm
+
+    if not facts:
+        return "unreadable; could not measure structure"
+    reasons: list[str] = []
+    funcs = facts.get("functions", 0)
+    if funcs > sm.MAX_FUNCTIONS_IN_FILE:
+        reasons.append(f"{funcs} functions (one module should expose one job's worth)")
+    worst = facts.get("worst_cognitive", 0)
+    if worst > sm.COGNITIVE_CEILING:
+        reasons.append(f"hardest function cognitive {worst} (ceiling {sm.COGNITIVE_CEILING})")
+    return "; ".join(reasons) or "holds more than one responsibility - split by job"
+
+
+def _is_structurally_one_unit(rel: str, facts: dict) -> bool:
+    """True when a long file still holds ONE coherent job."""
+    import structure_metrics as sm
+
+    if not facts:
+        return False
+    if facts.get("worst_cognitive", 0) > sm.COGNITIVE_CEILING:
+        return False
+    if _is_test_file(rel):
+        return True
+    return facts.get("functions", 0) <= sm.MAX_FUNCTIONS_IN_FILE
+
+
 def evaluate(
     sizes: dict[str, int], base: dict[str, int]
 ) -> tuple[list[str], list[str], list[str], list[str]]:
@@ -139,12 +207,14 @@ def evaluate(
                 removals.append(
                     f"{path}: {n} lines (<= {FAIL_THRESHOLD} — remove from allowlist)"
                 )
-        elif n > GOD_THRESHOLD:
-            failures.append(f"{path}: {n} lines (NEW file >{GOD_THRESHOLD} — split it)")
         elif n > FAIL_THRESHOLD:
-            failures.append(
-                f"{path}: {n} lines (NEW file >{FAIL_THRESHOLD} — split it)"
-            )
+            # LENGTH ONLY SELECTS; STRUCTURE DECIDES (2026-11-12). A 194-line file
+            # holding one job is not a defect, and a failure must say which job it
+            # found too many of - not how many lines it counted.
+            facts = _structure(path)
+            if _is_structurally_one_unit(path, facts):
+                continue
+            failures.append(f"{path}: {_why_structural(facts)}")
         else:
             reports.append(f"{path}: {n} lines (advisory > {ADVISORY_THRESHOLD})")
     for path, recorded in sorted(base.items()):
