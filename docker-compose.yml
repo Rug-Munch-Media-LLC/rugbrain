@@ -123,7 +123,11 @@ services:
       # state this line had. The corpus lane is the hosted 4096 one; a local
       # 1024 lane belongs to a different store and must never be the default.
       - EMBED_PROVIDER=${EMBED_PROVIDER:-siliconflow}
-      - RERANK_HOSTED=${RERANK_HOSTED:-0}
+      # Hosted 8B rerank is the CORPUS lane. Defaulting this to 0 is how the
+      # corpus ended up reranked by the 0.6B MEMORY head: with hosted off, the
+      # only reachable rung was RERANK_FAST_URL (:8030). A compose default is
+      # load-bearing here, so it must name the correct primary.
+      - RERANK_HOSTED=${RERANK_HOSTED:-1}
       # The corpus embed chain is `auto`: hosted 4096 first, then a local 4096
       # rung, then the remaining hosted fallbacks. An env_file must not be able to
       # re-pin it to a single rung — pinning caused every search to 503 when that
