@@ -41,19 +41,35 @@ def rugbrain_scam_check(
 def rugbrain_wallet_profile(address: str, max_hops: int = 2) -> dict[str, Any]:
     """Entity investigation for an address: labels, risk verdict, related intel.
 
-    Looks the address up by exact match across the wallet/scam label corpora
-    (wallet_v2_8b, wallet_profiles_8b, known_scams_8b) and returns an auditable
-    verdict. ``found=false`` means the address is UNSEEN, not clean.
+    Two layers, merged, because they answer different questions:
+
+      * ``entity`` — the attribution registry (deployment-configured): is this a
+        CEX, an OFAC entry, a KOL with a known handle, a token creator, a
+        deployer. Exact-match, primary-key lookup — an address is an identifier,
+        and ANN over identifiers returns a different wallet.
+      * ``profile`` — the Qdrant label corpora (wallet_v2_8b,
+        wallet_profiles_8b, known_scams_8b) for prose-level scam context.
+
+    ``found=false`` on BOTH means the address is UNSEEN, not clean.
 
     Args:
         address: Wallet/contract address to investigate.
         max_hops: Max graph traversal depth (1-5, default 2). Recorded for
             compatibility; the label corpora are flat.
     """
-    return _call(
+    out = _call(
         "/api/v1/rag/investigate",
         body={"query": address, "type": "wallet", "max_hops": max(1, min(max_hops, 5))},
     )
+    # The registry half, via the SAME service the HTTP route uses, so the two
+    # surfaces cannot drift on payload shape or on the "unseen is not clean" rule.
+    try:
+        from rugbrain.entity_service import merge_into
+
+        out = merge_into(out, address)
+    except Exception:
+        pass
+    return out
 
 
 # RETIRED 2026-10-27: rugbrain_alerts. GET /api/v1/alerts/recent reads a

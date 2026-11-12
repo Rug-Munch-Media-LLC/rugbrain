@@ -1,0 +1,136 @@
+"""Deployment-owned policy for the entity resolver — read, never hardcoded.
+
+WHY THIS MODULE EXISTS
+    ``entity_identity`` is published software: a ClickHouse-backed lookup that
+    turns an address into an identity. What it must NOT publish is a *method* —
+    which table we index, how we tune severity per entity type, which entity
+    types we consider worth embedding, or how large the corpus is. Those are
+    operator decisions that change with the corpus, and baking them into a
+    public module would both leak them and freeze them.
+
+    So this module is the seam: every deployment-specific value arrives from the
+    environment (or a YAML path it names), and the defaults here are deliberately
+    neutral. A fresh clone gets a working resolver with generic defaults; our
+    tuned policy lives in the deployment, not the source tree.
+
+CONFIGURATION
+    ENTITY_REGISTRY_TABLE          "<db>.<table>" or "<table>"; default "entity_labels"
+    ENTITY_REGISTRY_SEVERITY       path to YAML: {entity_type: {level, score}}
+    ENTITY_REGISTRY_EMBED_TYPES    comma-separated entity types to project
+    ENTITY_REGISTRY_MAX_ROWS       upper bound for a projection run
+
+    A missing or unreadable YAML path is not an error: the neutral default
+    applies and a warning is logged. Silence would be worse — a deployment that
+    thinks it loaded a policy it did not is the failure this avoids.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+from typing import Any
+
+log = logging.getLogger("rugbrain.entity_config")
+
+#: Neutral default: one table, no database qualifier. A deployment overrides it.
+DEFAULT_TABLE = "entity_labels"
+
+#: Generic severity ladder. Deliberately NOT a tuned table: a consumer with real
+#: label semantics supplies its own through ENTITY_REGISTRY_SEVERITY. The values
+#: here are a documented, unremarkable starting point so the function is total.
+DEFAULT_SEVERITY: dict[str, tuple[str, float]] = {
+    "malicious": ("critical", 0.9),
+    "sanctioned": ("critical", 0.9),
+    "mixer": ("high", 0.7),
+    "bundler": ("medium", 0.5),
+    "mev_bot": ("low", 0.2),
+    "unknown": ("unknown", 0.0),
+}
+
+#: Severity ordering, most severe first. Structural, not policy.
+SEVERITY_ORDER: tuple[str, ...] = ("critical", "high", "medium", "low", "unknown")
+
+#: Entity types projected into the corpus when the deployment says nothing.
+DEFAULT_EMBED_TYPES: tuple[str, ...] = ("wallet",)
+
+#: Bound on a projection run. Small by default so a first run is never a surprise.
+DEFAULT_MAX_ROWS = 500
+
+
+def table() -> str:
+    """The entity table identifier, from the environment."""
+    return os.getenv("ENTITY_REGISTRY_TABLE", DEFAULT_TABLE).strip() or DEFAULT_TABLE
+
+
+def _split(value: str) -> list[str]:
+    return [part.strip() for part in value.split(",") if part.strip()]
+
+
+def severity() -> dict[str, tuple[str, float]]:
+    """`{entity_type: (level, score)}`; YAML overrides the neutral default."""
+    path = os.getenv("ENTITY_REGISTRY_SEVERITY", "").strip()
+    if not path:
+        return dict(DEFAULT_SEVERITY)
+    try:
+        import yaml  # imported lazily: the resolver works without PyYAML
+    except ImportError:
+        log.warning("entity_config_no_yaml: ENTITY_REGISTRY_SEVERITY ignored")
+        return dict(DEFAULT_SEVERITY)
+    try:
+        with open(path) as fh:
+            loaded = yaml.safe_load(fh) or {}
+    except OSError as exc:
+        log.warning("entity_config_unreadable path=%s err=%s", path, str(exc)[:120])
+        return dict(DEFAULT_SEVERITY)
+    if not isinstance(loaded, dict):
+        log.warning("entity_config_not_a_mapping path=%s", path)
+        return dict(DEFAULT_SEVERITY)
+    merged = dict(DEFAULT_SEVERITY)
+    for key, value in loaded.items():
+        if not isinstance(value, dict):
+            continue
+        level = str(value.get("level") or "unknown")
+        if level not in SEVERITY_ORDER:
+            log.warning("entity_config_bad_level type=%s level=%s", key, level)
+            continue
+        try:
+            score = float(value.get("score") or 0.0)
+        except (TypeError, ValueError):
+            score = 0.0
+        merged[str(key)] = (level, score)
+    return merged
+
+
+def embed_types() -> tuple[str, ...]:
+    """Entity types a projection run selects, from the environment."""
+    raw = os.getenv("ENTITY_REGISTRY_EMBED_TYPES", "").strip()
+    return tuple(_split(raw)) if raw else DEFAULT_EMBED_TYPES
+
+
+def max_rows() -> int:
+    """Upper bound for one projection run."""
+    try:
+        return max(1, int(os.getenv("ENTITY_REGISTRY_MAX_ROWS", str(DEFAULT_MAX_ROWS))))
+    except (TypeError, ValueError):
+        return DEFAULT_MAX_ROWS
+
+
+def describe() -> dict[str, Any]:
+    """Effective policy, with no row counts and no source names."""
+    return {
+        "table": table(),
+        "severity_types": sorted(severity()),
+        "embed_types": list(embed_types()),
+        "max_rows": max_rows(),
+    }
+
+
+__all__ = [
+    "DEFAULT_SEVERITY",
+    "SEVERITY_ORDER",
+    "describe",
+    "embed_types",
+    "max_rows",
+    "severity",
+    "table",
+]
