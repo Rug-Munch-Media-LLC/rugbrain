@@ -51,6 +51,8 @@ carrying a semantic ``doc_type``:
     (engineering_blog)
   * ``ossf_malicious_packages`` / ``cisa_kev`` — vulnerability registries
     (vulnerability_pattern)
+  * ``dextools_api``          — new pools + new tokens with inline scam audit
+    (dex_pools / token_audit, market_data)
   * ``gmgn``                  — live launchpad token + creator snapshots
     (token_snapshot / creator_profile, market_data)
   * ``entity_labels``         — the fleet attribution registry projection
@@ -75,6 +77,7 @@ from rugbrain.ingest_sources.defihacklabs import DeFiHackLabsSource
 from rugbrain.ingest_sources.defillama import DeFiLlamaSource
 from rugbrain.ingest_sources.deflabx import DeFiLabXSolRPDSource
 from rugbrain.ingest_sources.devdocs import DevDocsSource
+from rugbrain.ingest_sources.dextools_api import DextoolsSource
 from rugbrain.ingest_sources.eips import BIPsSource, EIPsSource
 from rugbrain.ingest_sources.emperor_cftc import EmperorMewCFTCSource
 from rugbrain.ingest_sources.eng_blogs import EngineeringBlogsSource
@@ -176,6 +179,7 @@ SOURCES: tuple[Source, ...] = (
     CISAKevSource(),
     GmgnSource(),
     EntityLabelsSource(),
+    DextoolsSource(),
     OpenPhishSource(),
     URLHausSource(),
     YAuditForkBugsSource(),

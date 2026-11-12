@@ -19,7 +19,6 @@ TOKENS_URL = "https://api.dexscreener.com/latest/dex/tokens/{addrs}"
 CANDIDATE_CAP = 30
 UNWIRED = {
     "gmgn": "no stable public endpoint wired - holder_growth/bonding_progress unavailable",
-    "dextools": "promo feed needs a paid API key - DexTools paid placements not collected",
     "scanner": "in-house scanner not called on this path - scanner_score unavailable",
     "social": "RAG social corpus not queried here - social_mentions unavailable",
 }
