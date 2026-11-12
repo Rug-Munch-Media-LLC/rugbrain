@@ -30,6 +30,7 @@ LANE
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import logging
 import os
@@ -50,6 +51,14 @@ DEFAULT_CHAINS = ("ether", "solana")
 #: Pages per family per chain. 1 page = 50 rows = 1 call.
 DEFAULT_PAGES = 1
 PAGE_SIZE = 50
+#: Gap between consecutive API calls, in seconds.
+#:
+#: MEASURED 2026-11-12: a 4-call run hit `HTTP 429 Too Many Requests` on the last
+#: call. The trial plan is 100k/month but the per-second ceiling is much tighter
+#: than the monthly one, so counting calls is not enough — they have to be spaced.
+#: 1s is enough for the observed limit and costs 4s on a default run, which is
+#: nothing against a 1800s timeout.
+CALL_GAP_S = float(os.environ.get("DEXTOOLS_CALL_GAP_S", "1.0"))
 
 
 def _key() -> str:
@@ -214,11 +223,27 @@ class DextoolsSource(Source):
                         "page": page,
                         "pageSize": PAGE_SIZE,
                     }
+                    # Space the calls: the monthly quota is generous, the per-second
+                    # ceiling is not. A 429 here would drop a whole chain silently.
+                    await asyncio.sleep(CALL_GAP_S)
                     try:
                         resp = await client.get(
                             BASE + path, params=params, headers=headers, timeout=self.timeout
                         )
-                        payload = resp.json() if resp.status_code == 200 else {}
+                        if resp.status_code != 200:
+                            # A non-200 used to become `{}` silently, so a throttled
+                            # chain looked identical to a chain with no new tokens.
+                            # That is how a 429 drops half a run without a trace.
+                            log.warning(
+                                "dextools_http status=%s chain=%s family=%s body=%s",
+                                resp.status_code,
+                                chain,
+                                family,
+                                resp.text[:120],
+                            )
+                            payload = {}
+                        else:
+                            payload = resp.json()
                     except Exception as exc:
                         log.warning(
                             "dextools_fetch_failed chain=%s %s: %s", chain, family, str(exc)[:120]
