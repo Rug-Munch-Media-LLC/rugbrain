@@ -78,7 +78,7 @@ def fetch_rows(
         where += " AND chain_id = %(chain)s"
         params["chain"] = chain
     sql = (
-        f"SELECT {_COLS} FROM {target} TRAILING WHERE {where} "  # noqa: S608 - allowlisted
+        f"SELECT {_COLS} FROM {target} TRAILING WHERE {where} "  # noqa: S608  # nosec B608 - allowlisted table, bound params
         "ORDER BY confidence DESC, first_seen DESC LIMIT 50"
     )
     try:
@@ -102,7 +102,7 @@ def fetch_counts(client: Any | None = None) -> dict[str, int]:
         return {}
     # S608 answered structurally: `target` comes from the deployment config and
     # passes the store's allowlist; no caller string reaches the SQL.
-    sql = f"SELECT entity_type, count() FROM {target} GROUP BY entity_type"  # noqa: S608
+    sql = f"SELECT entity_type, count() FROM {target} GROUP BY entity_type"  # noqa: S608  # nosec B608 - allowlisted table, no caller text
     try:
         return {str(r[0]): int(r[1]) for r in cli.query(sql).result_rows}
     except Exception as exc:

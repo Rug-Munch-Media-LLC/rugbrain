@@ -153,7 +153,7 @@ class EntityLabelsSource(Source):
         # S608 answered structurally: the table comes from deployment config (not
         # caller input), entity types are bound as parameters, limit is an int.
         cte = (
-            f"SELECT {_COLS} FROM {target} "  # noqa: S608
+            f"SELECT {_COLS} FROM {target} "  # noqa: S608  # nosec B608 - config table, bound params
             f"WHERE entity_type IN ({placeholders}) "
             f"ORDER BY confidence DESC LIMIT {limit_sql}"
         )
@@ -163,7 +163,7 @@ class EntityLabelsSource(Source):
             "SELECT address, chain_id, "  # noqa: S608
             "any(entity_type), any(label_type), any(name), "
             "arrayStringConcat(arraySort(groupUniqArray(source)), ','), "
-            f"max(confidence) FROM ({cte}) GROUP BY address, chain_id"
+            f"max(confidence) FROM ({cte}) GROUP BY address, chain_id"  # nosec B608 - cte is allowlisted
         )
         try:
             rows = ch.query(sql, parameters=params).result_rows
