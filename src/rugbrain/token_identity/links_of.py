@@ -28,6 +28,33 @@ def _clean(url: object) -> str | None:
     return cleaned if cleaned.lower().startswith(_SCHEMES) else None
 
 
+def _info_of(pair: dict | None) -> dict:
+    """The `info` mapping, or {} when the pair carries none."""
+    if not pair:
+        return {}
+    info = pair.get("info")
+    return info if isinstance(info, dict) else {}
+
+
+def _raw_entries(info: dict) -> list[tuple[str, object]]:
+    """(channel, url) pairs from socials then websites, before cleaning.
+
+    Named for the complexity gate; the two near-identical loops inline counted as
+    four branches.
+    """
+    entries: list[tuple[str, object]] = [
+        (str(item.get("type", "")).lower(), item.get("url"))
+        for item in info.get("socials") or []
+        if isinstance(item, dict)
+    ]
+    entries += [
+        ("website", item.get("url"))
+        for item in info.get("websites") or []
+        if isinstance(item, dict)
+    ]
+    return entries
+
+
 def links_of(pair: dict | None) -> dict[str, list[str]]:
     """Social and website links, grouped by channel, de-duplicated.
 
@@ -40,25 +67,15 @@ def links_of(pair: dict | None) -> dict[str, list[str]]:
     lists the same X twice under different labels) and a caller should not have to
     dedupe.
     """
-    if not pair:
-        return {}
-    info = pair.get("info")
-    if not isinstance(info, dict):
+    info = _info_of(pair)
+    if not info:
         return {}
     out: dict[str, list[str]] = {}
-    entries: list[tuple[str, object]] = []
-    for item in info.get("socials") or []:
-        if isinstance(item, dict):
-            entries.append((str(item.get("type", "")).lower(), item.get("url")))
-    for item in info.get("websites") or []:
-        if isinstance(item, dict):
-            entries.append(("website", item.get("url")))
-    for raw_type, raw_url in entries:
+    for raw_type, raw_url in _raw_entries(info):
         url = _clean(raw_url)
         if not url:
             continue
-        channel = KNOWN_TYPES.get(raw_type, raw_type or "other")
-        bucket = out.setdefault(channel, [])
+        bucket = out.setdefault(KNOWN_TYPES.get(raw_type, raw_type or "other"), [])
         if url not in bucket:
             bucket.append(url)
     return out
