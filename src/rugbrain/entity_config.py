@@ -38,12 +38,53 @@ DEFAULT_TABLE = "entity_labels"
 #: Generic severity ladder. Deliberately NOT a tuned table: a consumer with real
 #: label semantics supplies its own through ENTITY_REGISTRY_SEVERITY. The values
 #: here are a documented, unremarkable starting point so the function is total.
+#: The ladder is TOTAL over the types the registry actually emits.
+#:
+#: It used to map six types and leave the rest unmapped, so ``contract``,
+#: ``stablecoin``, ``exchange``, ``dex``, ``bridge``, ``kol``, ``lending`` and
+#: ``oracle`` fell through to the "unknown" default — the SAME level as "we hold no
+#: data at all". A benign consensus and an empty registry were therefore
+#: indistinguishable, and the only way a caller could tell "this is fine" from
+#: "we know nothing" was to read the row list (2026-11-13: USDC is a ``contract``
+#: and a ``stablecoin``; both were unmapped).
+#:
+#: A KNOWN benign classification is ``low``, not ``unknown``: it is a positive fact
+#: ("this is an exchange") whose risk contribution is nil. ``unknown`` now means
+#: only what it says — no attribution at all.
+#:
+#: Deployment YAML still overrides any of these via ``ENTITY_REGISTRY_SEVERITY``.
 DEFAULT_SEVERITY: dict[str, tuple[str, float]] = {
+    # severe — an accusation, so these are the only levels that need corroboration
     "malicious": ("critical", 0.9),
     "sanctioned": ("critical", 0.9),
+    "exploiter": ("critical", 0.9),
     "mixer": ("high", 0.7),
+    "scam": ("high", 0.7),
+    "honeypot": ("high", 0.7),
     "bundler": ("medium", 0.5),
     "mev_bot": ("low", 0.2),
+    # benign — a KNOWN classification whose risk contribution is nil
+    "contract": ("low", 0.1),
+    "stablecoin": ("low", 0.1),
+    "token": ("low", 0.1),
+    "wallet": ("low", 0.1),
+    "exchange": ("low", 0.1),
+    "cex": ("low", 0.1),
+    "dex": ("low", 0.1),
+    "bridge": ("low", 0.1),
+    "lending": ("low", 0.1),
+    "oracle": ("low", 0.1),
+    "liquid_staking": ("low", 0.1),
+    "stablecoin_contract": ("low", 0.1),
+    "multisig": ("low", 0.1),
+    "vc_fund": ("low", 0.1),
+    "market_maker": ("low", 0.1),
+    "mining": ("low", 0.1),
+    "gaming": ("low", 0.1),
+    "kol": ("low", 0.1),
+    "bot": ("low", 0.1),
+    "defi": ("low", 0.1),
+    # genuinely no attribution
     "unknown": ("unknown", 0.0),
 }
 

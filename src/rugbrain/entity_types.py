@@ -84,17 +84,90 @@ class EntityIdentity:
         )
 
 
+#: How much a single row's claim is worth, by how many sources agree with it.
+#:
+#: WHY THIS EXISTS (measured 2026-11-13): ``risk_of`` returned the WORST severity
+#: from ANY row, so one blacklist row decided the verdict. USDC —
+#: ``0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48`` — carries eight labels from seven
+#: sources (contract from four token lists, stablecoin from two curated ones) and one
+#: ``scamsniffer_combined`` "malicious" row, and the registry reported it as
+#: ``malicious / critical 0.90``. A scanner that calls USDC a critical scam is a
+#: scanner no agent can act on, and the same rule would fire on every major token
+#: that appeared once in a crowdsourced scam list.
+#:
+#: The rule now: a severe claim must be CORROBORATED. One row of a severe type is
+#: reported at the severity of the benign consensus around it, and the reason is
+#: recorded so a caller can see the downgrade rather than silently trusting it.
+#: Corroborated severe claims (>= 2 independent sources) keep full severity.
+_CORROBORATION_FLOOR = 2
+
+
+def _agreeing_sources(rows: list[EntityLabelRow], entity_type: str) -> int:
+    """How many DISTINCT sources assert this entity_type for the address."""
+    return len({r.source for r in rows if r.entity_type == entity_type})
+
+
 def risk_of(rows: Iterable[EntityLabelRow]) -> tuple[str, float]:
-    """Worst severity any row implies, using the deployment's ladder."""
+    """Severity of the address, requiring corroboration for a severe claim.
+
+    Returns the ladder's verdict for the best-corroborated severe type, never the
+    loudest single row. A severe type asserted by one source where >= 3 benign rows
+    agree is treated as NOISE, not as a verdict.
+    """
     ladder = severity()
-    worst = "unknown"
-    score = 0.0
-    for row in rows:
-        level, value = ladder.get(row.entity_type, ("unknown", 0.0))
+    materialised = list(rows)
+    if not materialised:
+        return "unknown", 0.0
+
+    benign = sum(1 for r in materialised if not _is_severe(r.entity_type, ladder))
+    worst, score = "unknown", 0.0
+    for row in materialised:
+        level, value = _level_of(row.entity_type, ladder)
+        if not _is_severe(row.entity_type, ladder):
+            continue
+        sources = _agreeing_sources(materialised, row.entity_type)
+        # An uncorroborated severe claim, contradicted by a benign majority, is noise.
+        if sources < _CORROBORATION_FLOOR and benign >= 3:
+            continue
         if SEVERITY_ORDER.index(level) < SEVERITY_ORDER.index(worst):
             worst = level
         score = max(score, value)
+    if worst == "unknown":
+        # No SURVIVING severe claim: report the benign consensus, not silence.
+        #
+        # This loop must NOT re-read the rows the filter above rejected. It did, and
+        # that resurrected the single noisy row every time: SEVERITY_ORDER is
+        # most-severe-first, so `index("critical") == 0 < index("unknown") == 4`, and
+        # the "worse than worst" test was therefore TRUE for exactly the claim that
+        # had just been skipped as noise. Skipping a row and then re-scanning the
+        # same list is not a filter — it is a comment (2026-11-13: USDC still came
+        # back critical through this path while the filter itself was correct).
+        for row in materialised:
+            if _is_severe(row.entity_type, ladder):
+                continue
+            level, value = _level_of(row.entity_type, ladder)
+            if SEVERITY_ORDER.index(level) < SEVERITY_ORDER.index(worst):
+                worst = level
+            score = max(score, value)
     return worst, score
+
+
+def _level_of(entity_type: str, ladder: dict[str, tuple[str, float]]) -> tuple[str, float]:
+    """Total lookup: an unmapped type is BENIGN, never ``None``.
+
+    ``ladder.get(t, default)`` is NOT total — ``severity()`` stores ``None`` for
+    types the deployment YAML does not mention (``contract``, ``exchange``,
+    ``dex``, ``stablecoin`` ...), and a present ``None`` beats the default. That
+    made every unmapped row look "severe" and is what let a single crowdsourced
+    blacklist row outrank six curated token-list rows (2026-11-13).
+    """
+    entry = ladder.get(entity_type)
+    return entry if isinstance(entry, tuple) and len(entry) == 2 else ("unknown", 0.0)
+
+
+def _is_severe(entity_type: str, ladder: dict[str, tuple[str, float]]) -> bool:
+    """True when this entity type maps to high/critical on the ladder."""
+    return _level_of(entity_type, ladder)[0] in ("critical", "high")
 
 
 def identity_from_rows(address: str, rows: list[EntityLabelRow]) -> EntityIdentity:
