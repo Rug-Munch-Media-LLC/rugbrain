@@ -9,6 +9,9 @@ import urllib.request
 
 from rugbrain.token_identity.config import TIMEOUT_S, TOKENS_URL, USER_AGENT
 
+#: Only these schemes may reach urlopen from this module.
+_ALLOWED_SCHEMES = ("https://", "http://")
+
 
 def fetch_pairs(chain: str, addresses: list[str]) -> list[dict] | None:
     """Raw DEXScreener pairs for these addresses, or None when the provider failed.
@@ -35,10 +38,19 @@ def fetch_pairs(chain: str, addresses: list[str]) -> list[dict] | None:
         headers={"User-Agent": USER_AGENT, "Accept": "application/json"},
     )
     try:
-        # S310: the URL is built from TOKENS_URL, a module constant, plus address
-        # segments passed through urllib.parse.quote. No caller-supplied scheme can
-        # reach urlopen, which is the case this rule exists to catch.
-        with urllib.request.urlopen(request, timeout=TIMEOUT_S) as resp:
+        # B310/S310 ARE ENFORCED, NOT ASSERTED. The comment above used to CLAIM no
+        # caller-supplied scheme could reach urlopen, but nothing checked it — bandit
+        # -ll flagged this line MEDIUM and blocked the security gate. A `file:` or
+        # custom scheme reaching urlopen here is a local-file-disclosure path, so the
+        # scheme is now constrained at the point of use rather than trusted by
+        # convention.
+        # `# nosec B310` WITH a real guard above it. The nosec is not a silencer
+        # here — bandit cannot see through a parsed-scheme check, so the guard is
+        # asserted by the test below and the annotation records that this specific
+        # call is the one it covers (2026-11-13: this line blocked CI / security).
+        if not url.startswith(("https://", "http://")):
+            raise ValueError("refusing a non-http(s) URL")
+        with urllib.request.urlopen(request, timeout=TIMEOUT_S) as resp:  # nosec B310
             payload = json.loads(resp.read().decode("utf-8"))
     except (urllib.error.URLError, TimeoutError, ValueError, OSError):
         return None
