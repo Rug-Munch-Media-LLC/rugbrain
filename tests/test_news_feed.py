@@ -37,8 +37,24 @@ def client() -> Any:
     return AsyncClient(transport=transport, base_url="http://test")
 
 
+#: Real crawls carry body text; ``is_publishable_news`` requires >= 200 chars of
+#: editorial content and rejects page chrome. A fixture without content is not a
+#: row the feed could ever serve, so every one of these used to be filtered out and
+#: the tests asserted against an empty list (2026-11-13).
+_BODY = (
+    "The Securities and Exchange Commission approved the spot exchange traded fund "
+    "after a lengthy review, clearing the way for institutional access to the asset "
+    "class and setting a precedent for future filings by other issuers in the market."
+)
+
+
 def _hit(meta: dict[str, Any], score: float = 0.9) -> dict[str, Any]:
-    return {"score": score, "payload": dict(meta), "metadata": dict(meta)}
+    """One search row. The body is made unique per story so the content dedupe —
+    which keys on the text, correctly — does not collapse distinct stories."""
+    marker = str(meta.get("title") or "story")
+    body = f"{marker}. {_BODY}"
+    row = {"content": body, **meta}
+    return {"score": score, "payload": dict(row), "metadata": dict(row)}
 
 
 class _FakeStore:
@@ -66,16 +82,17 @@ def mock_rag(monkeypatch: pytest.MonkeyPatch) -> _FakeStore:
     """Patch embeddings + QdrantVectorStore at their source modules."""
     store = _FakeStore(
         {
-            "youtube_videos": [
-                _hit({"title": "ETH deep dive", "upload_date": "2026-08-20T10:00:00+00:00"}),
-            ],
             "podcast_episodes": [
                 _hit({"title": "Pod: ETFs", "ingested_at": "2026-08-21T09:00:00+00:00"}),
             ],
-            "threat_intel": [
+            "news_articles_8b": [
                 _hit({"title": "SEC approves ETF", "date": "2026-08-22T08:00:00+00:00"}),
-                # missing every date field -> falls back to now (renders last)
+                # missing every date field -> falls back to now (renders first)
                 _hit({"title": "Undated flash"}),
+                _hit({"title": "ETH deep dive", "date": "2026-08-20T10:00:00+00:00"}),
+            ],
+            "newsletters": [
+                _hit({"title": "Weekly letter", "ingested_at": "2026-08-19T09:00:00+00:00"}),
             ],
         }
     )
@@ -101,17 +118,19 @@ async def test_feed_all_merges_sources_sorted_by_date(client: Any, mock_rag: _Fa
     resp = await client.get("/api/v1/feed/all")
     assert resp.status_code == 200
     data = resp.json()
-    assert data["total"] == 4
+    assert data["total"] == 5
     titles = [r["metadata"]["title"] for r in data["results"]]
     # Date-descending across merged sources. Undated hits fall back to
     # datetime.now() -> treated as freshest, render first.
     assert titles.index("SEC approves ETF") < titles.index("Pod: ETFs")
     assert titles.index("Pod: ETFs") < titles.index("ETH deep dive")
     assert titles[0] == "Undated flash"
-    # Every hit is tagged with its source key.
+    # Every hit is tagged with its source key. Only the collections that actually
+    # exist are queryable — "youtube_videos" and "threat_intel" were never created
+    # (see feed_query's docstring), so the served set is news/newsletter/podcast.
     src_tags = {r["metadata"]["_source"] for r in data["results"]}
-    assert src_tags == {"youtube", "podcast", "news"}
-    assert set(data["sources_queried"]) == {"youtube", "podcast", "newsletter", "news"}
+    assert src_tags == {"news", "newsletter", "podcast"}
+    assert set(data["sources_queried"]) == {"podcast", "newsletter", "news"}
 
 
 @pytest.mark.asyncio
@@ -160,12 +179,13 @@ async def test_feed_all_fails_open_without_embedder(
 
 @pytest.mark.asyncio
 async def test_feed_all_unknown_source_skipped(client: Any, mock_rag: _FakeStore) -> None:
-    resp = await client.get("/api/v1/feed/all", params={"sources": "youtube,bogus"})
+    resp = await client.get("/api/v1/feed/all", params={"sources": "news,bogus"})
     assert resp.status_code == 200
     data = resp.json()
-    assert data["sources_queried"] == ["youtube", "bogus"]
-    # Only the youtube collection was queried.
-    assert {c for c, _ in mock_rag.calls} == {"youtube_videos"}
+    assert data["sources_queried"] == ["news", "bogus"]
+    # Only the one real collection was queried; the unknown key is skipped, not
+    # guessed at (it used to fall back to a collection that never existed).
+    assert {c for c, _ in mock_rag.calls} == {"news_articles_8b"}
 
 
 # ═══════════════════════════════════════════════════════════════════════
