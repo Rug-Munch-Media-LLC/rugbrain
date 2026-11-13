@@ -101,55 +101,78 @@ class EntityIdentity:
 #: Corroborated severe claims (>= 2 independent sources) keep full severity.
 _CORROBORATION_FLOOR = 2
 
+#: How many benign rows make up a "majority" that can contradict a lone severe row.
+_BENIGN_MAJORITY = 3
+
 
 def _agreeing_sources(rows: list[EntityLabelRow], entity_type: str) -> int:
     """How many DISTINCT sources assert this entity_type for the address."""
     return len({r.source for r in rows if r.entity_type == entity_type})
 
 
+def _survives(rows: list[EntityLabelRow], row: EntityLabelRow, benign: int, ladder: dict) -> bool:
+    """Is this severe claim strong enough to be a verdict?
+
+    A severe claim needs >= 2 independent sources, OR no benign majority to contradict
+    it. One crowdsourced blacklist row beside six curated token lists is noise; the
+    same row alone on an otherwise-unknown address is the only thing we know, so it
+    stands.
+    """
+    if _agreeing_sources(rows, row.entity_type) >= _CORROBORATION_FLOOR:
+        return True
+    return benign < _BENIGN_MAJORITY
+
+
+def _severe_verdict(rows: list[EntityLabelRow], ladder: dict) -> tuple[str, float]:
+    """Worst severity among the severe claims that survive corroboration."""
+    benign = sum(1 for r in rows if not _is_severe(r.entity_type, ladder))
+    worst, score = "unknown", 0.0
+    for row in rows:
+        if not _is_severe(row.entity_type, ladder):
+            continue
+        if not _survives(rows, row, benign, ladder):
+            continue
+        level, value = _level_of(row.entity_type, ladder)
+        if SEVERITY_ORDER.index(level) < SEVERITY_ORDER.index(worst):
+            worst = level
+        score = max(score, value)
+    return worst, score
+
+
+def _benign_verdict(rows: list[EntityLabelRow], ladder: dict) -> tuple[str, float]:
+    """The benign consensus, used only when no severe claim survived.
+
+    It must NOT consider severe rows: ``SEVERITY_ORDER`` is most-severe-first, so
+    ``index("critical") < index("unknown")`` is True and re-reading them here would
+    resurrect exactly the claim the filter rejected — the defect that made the first
+    fix appear not to work while the filter itself was correct (2026-11-13).
+    """
+    worst, score = "unknown", 0.0
+    for row in rows:
+        if _is_severe(row.entity_type, ladder):
+            continue
+        level, value = _level_of(row.entity_type, ladder)
+        if SEVERITY_ORDER.index(level) < SEVERITY_ORDER.index(worst):
+            worst = level
+        score = max(score, value)
+    return worst, score
+
+
 def risk_of(rows: Iterable[EntityLabelRow]) -> tuple[str, float]:
     """Severity of the address, requiring corroboration for a severe claim.
 
-    Returns the ladder's verdict for the best-corroborated severe type, never the
-    loudest single row. A severe type asserted by one source where >= 3 benign rows
-    agree is treated as NOISE, not as a verdict.
+    Never the loudest single row: a severe label must be corroborated, or stand
+    uncontradicted. A known-benign classification reports ``low``; ``unknown`` means
+    only "no attribution at all".
     """
     ladder = severity()
     materialised = list(rows)
     if not materialised:
         return "unknown", 0.0
-
-    benign = sum(1 for r in materialised if not _is_severe(r.entity_type, ladder))
-    worst, score = "unknown", 0.0
-    for row in materialised:
-        level, value = _level_of(row.entity_type, ladder)
-        if not _is_severe(row.entity_type, ladder):
-            continue
-        sources = _agreeing_sources(materialised, row.entity_type)
-        # An uncorroborated severe claim, contradicted by a benign majority, is noise.
-        if sources < _CORROBORATION_FLOOR and benign >= 3:
-            continue
-        if SEVERITY_ORDER.index(level) < SEVERITY_ORDER.index(worst):
-            worst = level
-        score = max(score, value)
-    if worst == "unknown":
-        # No SURVIVING severe claim: report the benign consensus, not silence.
-        #
-        # This loop must NOT re-read the rows the filter above rejected. It did, and
-        # that resurrected the single noisy row every time: SEVERITY_ORDER is
-        # most-severe-first, so `index("critical") == 0 < index("unknown") == 4`, and
-        # the "worse than worst" test was therefore TRUE for exactly the claim that
-        # had just been skipped as noise. Skipping a row and then re-scanning the
-        # same list is not a filter — it is a comment (2026-11-13: USDC still came
-        # back critical through this path while the filter itself was correct).
-        for row in materialised:
-            if _is_severe(row.entity_type, ladder):
-                continue
-            level, value = _level_of(row.entity_type, ladder)
-            if SEVERITY_ORDER.index(level) < SEVERITY_ORDER.index(worst):
-                worst = level
-            score = max(score, value)
-    return worst, score
+    worst, score = _severe_verdict(materialised, ladder)
+    if worst != "unknown":
+        return worst, score
+    return _benign_verdict(materialised, ladder)
 
 
 def _level_of(entity_type: str, ladder: dict[str, tuple[str, float]]) -> tuple[str, float]:
