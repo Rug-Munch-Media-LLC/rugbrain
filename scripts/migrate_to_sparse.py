@@ -41,7 +41,7 @@ from typing import Any
 import httpx
 
 from rugbrain import qdrant_store
-from rugbrain.dim_drift import DEFAULT_QDRANT_URL
+from rugbrain.dimdrift import DEFAULT_QDRANT_URL
 
 logger = logging.getLogger("migrate_to_sparse")
 

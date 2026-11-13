@@ -1,5 +1,12 @@
 # Dual-Tier RAG — Production Architecture
 
+> ⚠️ **CORRECTED 2026-11-12 — dimensions and lanes in this file are historical.**
+> The corpus is **4096-d** (`Qwen3-Embedding-8B`), not 2560-d and not 4B.
+> `:8004` is DOWN; `:8003` is retired. Corpus rerank is hosted 8B first with the
+> local 0.6B head (`:8030`) as a degraded fallback only — that head is the
+> MEMORY lane (supermemory/graphiti, 1024-d) and is not corpus-valid.
+> Authoritative reference: **`docs/EMBEDDING-RERANKING-STACK.md`**.
+
 > ⚠️ **PARTLY ARCHIVED (2026-09-20):** the 0.6B speed tiers
 > (`llama-speed-embed` :8007, `llama-speed-rerank` :8008) are retired — those
 > ports are dead. Live: `Qwen3-Embedding-4B` (DeepInfra + :8004) and

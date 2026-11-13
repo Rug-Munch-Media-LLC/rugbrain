@@ -13,7 +13,7 @@ from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, PointStruct, VectorParams
 from sentence_transformers import SentenceTransformer
 
-from rugbrain.dim_drift import DEFAULT_QDRANT_URL
+from rugbrain.dimdrift import DEFAULT_QDRANT_URL
 
 COLLECTION = "rag_threats"
 MODEL_NAME = "qwen3-embedding-8b"

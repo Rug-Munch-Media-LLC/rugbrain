@@ -1,6 +1,6 @@
 """Story distributions and protocol/entity topic extraction.
 
-Split out of :mod:`rugbrain.news_clustering` (2026-10-25, size ratchet).
+Split out of :mod:`rugbrain.newsflow.clustering` (2026-10-25, size ratchet).
 """
 
 from __future__ import annotations
@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from rugbrain.news_cluster_core import StorySource
+from rugbrain.newsflow.cluster_core import StorySource
 
 
 def _sentiment_distribution(sources: list[StorySource]) -> dict[str, int]:

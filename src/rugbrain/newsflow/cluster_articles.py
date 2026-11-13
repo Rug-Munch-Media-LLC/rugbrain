@@ -1,6 +1,6 @@
 """Article-level clustering entry point (embeddings -> stories).
 
-Split out of :mod:`rugbrain.news_clustering` (2026-10-25, size ratchet).
+Split out of :mod:`rugbrain.newsflow.clustering` (2026-10-25, size ratchet).
 """
 
 from __future__ import annotations
@@ -8,14 +8,14 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from rugbrain.news_cluster_core import (
+from rugbrain.newsflow.cluster_core import (
     CLUSTER_THRESHOLD,
     Embedder,
     Story,
     cluster_embeddings,
     embed_titles,
 )
-from rugbrain.news_story_build import _article_sort_key, build_story
+from rugbrain.newsflow.story_build import _article_sort_key, build_story
 
 logger = logging.getLogger(__name__)
 

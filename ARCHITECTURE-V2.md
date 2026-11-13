@@ -1,5 +1,12 @@
 # RugBrain — Consolidation Blueprint (ARCHITECTURE-V2)
 
+> ⚠️ **CORRECTED 2026-11-12 — dimensions and lanes in this file are historical.**
+> The corpus is **4096-d** (`Qwen3-Embedding-8B`), not 2560-d and not 4B.
+> `:8004` is DOWN; `:8003` is retired. Corpus rerank is hosted 8B first with the
+> local 0.6B head (`:8030`) as a degraded fallback only — that head is the
+> MEMORY lane (supermemory/graphiti, 1024-d) and is not corpus-valid.
+> Authoritative reference: **`docs/EMBEDDING-RERANKING-STACK.md`**.
+
 **Status:** consolidation blueprint (v2) · supersedes the "two RAGs" status quo · **updated 2026-08-03 (de-ollama): embeddings/reranking moved to llama.cpp Qwen3 embedder; Ollama retained for LLM generation only; stale containers/clones removed; product named RugBrain (§0.2)**
 **Owner:** crmuncher · **Date:** 2026-08-01 · **Repo:** `RugMunchMedia/rugbrain`
 **Scope:** design/planning contract + verified as-built record. This file is the contract the implementing agents follow AND the record of what actually shipped. No code was changed to produce the verification notes — they were confirmed against the live system on 2026-08-01.

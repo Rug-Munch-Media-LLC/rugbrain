@@ -1,6 +1,6 @@
 """Story assembly: id, title, summary and the Story object.
 
-Split out of :mod:`rugbrain.news_clustering` (2026-10-25, size ratchet).
+Split out of :mod:`rugbrain.newsflow.clustering` (2026-10-25, size ratchet).
 """
 
 from __future__ import annotations
@@ -9,10 +9,14 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from rugbrain.news_cluster_core import MAX_SUMMARY_CHARS, Story, StorySource
-from rugbrain.news_story_consensus import _factual_consensus
-from rugbrain.news_story_metrics import _bias_distribution, _extract_topics, _sentiment_distribution
-from rugbrain.news_story_sources import (
+from rugbrain.newsflow.cluster_core import MAX_SUMMARY_CHARS, Story, StorySource
+from rugbrain.newsflow.story_consensus import _factual_consensus
+from rugbrain.newsflow.story_metrics import (
+    _bias_distribution,
+    _extract_topics,
+    _sentiment_distribution,
+)
+from rugbrain.newsflow.story_sources import (
     _build_timeline,
     _parse_dt,
     _sources_from_articles,
@@ -68,7 +72,7 @@ def build_story(articles: list[dict[str, Any]], story_id: str | None = None) -> 
 
     Fills sources (with credibility + leaning), timeline, sentiment and
     bias distributions, factual consensus and topics. Ranking (rerank +
-    composite score) is applied later by ``rugbrain.news_ranking``.
+    composite score) is applied later by ``rugbrain.newsflow.ranking``.
     """
     sources = _sources_from_articles(articles, story_id or "")
     if not sources:

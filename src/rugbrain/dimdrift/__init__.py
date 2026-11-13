@@ -74,10 +74,10 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-from rugbrain.dim_drift_live import _get_json as _get_json
-from rugbrain.dim_drift_live import _shape_of as _shape_of
-from rugbrain.dim_drift_live import scan_live as scan_live
-from rugbrain.dim_drift_registry import (
+from rugbrain.dimdrift.live import _get_json as _get_json
+from rugbrain.dimdrift.live import _shape_of as _shape_of
+from rugbrain.dimdrift.live import scan_live as scan_live
+from rugbrain.dimdrift.registry import (
     _REQUEST_TIMEOUT,
     CANONICAL_DIM,
     DEFAULT_QDRANT_URL,
@@ -86,10 +86,10 @@ from rugbrain.dim_drift_registry import (
     retired_dims,
     retired_models,
 )
-from rugbrain.dim_drift_scan import scan_static
-from rugbrain.dim_drift_types import LiveCheck as LiveCheck
-from rugbrain.dim_drift_types import StaticCheck as StaticCheck
-from rugbrain.dim_drift_types import Verification as Verification
+from rugbrain.dimdrift.scan import scan_static
+from rugbrain.dimdrift.types import LiveCheck as LiveCheck
+from rugbrain.dimdrift.types import StaticCheck as StaticCheck
+from rugbrain.dimdrift.types import Verification as Verification
 
 __all__ = [
     "CANONICAL_DIM",

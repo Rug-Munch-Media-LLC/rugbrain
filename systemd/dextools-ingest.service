@@ -1,0 +1,33 @@
+[Unit]
+Description=DEXTools API v2 ingest — new pools + token audits into the corpus
+Documentation=https://git.rugmunch.io/RugMunchMedia/rugbrain
+After=network-online.target
+Wants=network-online.target
+
+# CALL BUDGET, stated where the timer is defined
+# 2 chains x 2 families x 1 page = 4 API calls per run. Hourly = ~96 calls/day,
+# ~3% of the 100k/month plan. The remaining budget is for interactive use, which
+# is why this is hourly and not every 15 minutes: the payload is "created in the
+# last 24h" and barely changes between consecutive hours, while the embedding lane
+# is the expensive half of the pipeline.
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+WorkingDirectory=%h/rugbrain
+Environment=RMI_REPO_ROOT=%h/rugbrain
+Environment=DEXTOOLS_API_KEY_FILE=%h/.secrets/dextools_api_key
+Environment=DEXTOOLS_INGEST_CHAINS=ether,solana
+Environment=RMI_REPO_ROOT=%h/rugbrain
+Environment=DEXTOOLS_INGEST_PAGES=1
+ExecStart=/bin/bash %h/rugbrain/scripts/dextools-ingest.sh
+TimeoutStartSec=1800
+
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=false
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

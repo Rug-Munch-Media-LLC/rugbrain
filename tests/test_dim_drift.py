@@ -22,7 +22,7 @@ from typing import ClassVar
 
 import pytest
 
-from rugbrain.dim_drift import (
+from rugbrain.dimdrift import (
     CANONICAL_DIM,
     StaticCheck,
     Verification,
@@ -414,8 +414,8 @@ def test_injected_int_default_in_a_manifest_field_is_not_a_failure(tmp_path: Pat
 
 
 def test_gate_does_not_flag_its_own_source() -> None:
-    """dim_drift.py names the retired generation in prose and code."""
-    result = scan_static(roots=[Path("src/rugbrain/dim_drift.py")])
+    """The package names the retired generation in prose and code."""
+    result = scan_static(roots=[Path("src/rugbrain/dimdrift")])
     assert result.failures == (), result.failures
     assert result.ok
 

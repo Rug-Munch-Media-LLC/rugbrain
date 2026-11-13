@@ -14,8 +14,8 @@ scam patterns, and threat intelligence.
 
 ## Authentication
 
-**`X-API-Key` header is required** (value: `RMI_RAG_API_KEY` in
-`/srv/secrets/backend.env`). Requests without it get
+**`X-API-Key` header is required** (value: `RMI_RAG_API_KEY`, provided by the
+deployment's secret store — never committed). Requests without it get
 `401 {"code": "auth.missing_key"}`. Rate limits apply (see below).
 
 ## Endpoints
@@ -27,14 +27,19 @@ GET /api/v1/search?q=<query>&limit=10&collection=threat_intel
 ```
 
 Semantic search across ingested scanner findings. Returns similar results
-by vector similarity (Qwen3-Embedding-8B via llama.cpp, 2560 dimensions).
+by vector similarity (**Qwen3-Embedding-8B, 4096 dimensions**).
+
+> Dimensions are **4096**, not 2560. Verify with
+> `curl -s localhost:6334/collections/<name> | jq .result.config.params.vectors`.
+> The embedding/rerank reference is `docs/EMBEDDING-RERANKING-STACK.md`.
 
 **Parameters:**
 - `q` (required) — search query, e.g., token address or scam description
 - `limit` (optional, default 10, max 100) — max results
 - `collection` (optional, default `threat_intel_v2`) — Qdrant collection
 - `rerank` (optional, boolean) — `true` re-scores the top candidates with
-  Qwen3-Reranker-8B (local `:8003`, DeepInfra hosted fallback). Lane names
+  Qwen3-Reranker-8B (**hosted first**, local 0.6B `:8030` degraded fallback only —
+`:8003` is retired). Lane names
   (`fast`/`deep`/`off`) belong to `/api/v1/search/federated`, not here.
 
 **Example:**

@@ -1,7 +1,7 @@
 """Unified News Feed — podcast, newsletter and news content in one endpoint.
 
 Queries the sources that actually exist (``podcast_episodes``,
-``newsletters``, ``news_articles_8b``) through :mod:`rugbrain.news_feed_query`,
+``newsletters``, ``news_articles_8b``) through :mod:`rugbrain.newsflow.feed_query`,
 which owns the fetch, the quality gate and the dedupe. This module is the
 HTTP surface only.
 """
@@ -14,7 +14,7 @@ from typing import Any
 
 from fastapi import APIRouter, Query
 
-from rugbrain.news_feed_query import DEFAULT_QUERY, fetch_feed_rows, select_feed_rows
+from rugbrain.newsflow.feed_query import DEFAULT_QUERY, fetch_feed_rows, select_feed_rows
 
 logger = logging.getLogger(__name__)
 

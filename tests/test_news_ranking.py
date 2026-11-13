@@ -1,4 +1,4 @@
-"""Tests for news story ranking (rugbrain.news_ranking)."""
+"""Tests for news story ranking (rugbrain.newsflow.ranking)."""
 
 from __future__ import annotations
 
@@ -8,11 +8,11 @@ from typing import Any
 
 import pytest
 
-news_ranking = _il.import_module("rugbrain.news_ranking")
+news_ranking = _il.import_module("rugbrain.newsflow.ranking")
 nk = news_ranking
 
 mod = news_ranking
-from rugbrain.news_clustering import Story, StorySource
+from rugbrain.newsflow.clustering import Story, StorySource
 
 
 def _story(**overrides: Any) -> Story:

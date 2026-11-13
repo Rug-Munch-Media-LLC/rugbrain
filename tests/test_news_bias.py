@@ -10,12 +10,12 @@ from __future__ import annotations
 import importlib as _il
 from typing import Any
 
-news_clustering = _il.import_module("rugbrain.news_clustering")
+news_clustering = _il.import_module("rugbrain.newsflow.clustering")
 nc = news_clustering
 nc = news_clustering
 
 mod = news_clustering
-from rugbrain.news_sources import EXTENDED_SOURCE_LEANINGS
+from rugbrain.newsflow.sources import EXTENDED_SOURCE_LEANINGS
 
 
 def _articles() -> list[dict[str, Any]]:

@@ -1,114 +1,115 @@
-# Embedding & Reranking Stack — Unified Configuration Reference
+# Embedding & Reranking Stack — the one configuration reference
 
-> **The one doc** for how every product in the fleet embeds and reranks.
-> Verified live 2026-08-24. If code and this doc disagree, fix the code.
+> **The one doc** for how rugbrain embeds and reranks, and how that differs from
+> the memory stores. Verified against the running services **2026-11-12**.
+> If code and this doc disagree, fix the code — but check here first, because
+> three separate drifts in this area came from a doc that outlived its service.
 
-## Model Inventory (self-hosted llama.cpp on Talos)
+## The single fact that causes most confusion
 
-| Service | Port | Model | Output Dims | Role |
-|---------|------|-------|-------------|------|
-| qwen-embedder | :8004 | qwen3-embedding-8b Q8_0 | **2560** | Corpus embeddings + search queries (local) |
-| qwen-reranker | :8003 | qwen3-reranker-8b Q8_0 | scores | Deep rerank (local) |
-| DeepInfra (hosted) | API | `Qwen/Qwen3-Embedding-8B` + `Qwen/Qwen3-Reranker-8B` | 2560 / scores | **Canonical primary lane** (same models as local) |
-| model gateway | :8010 | — | — | Strain breaker + cloud fallback lanes |
-| chat | :8009 | qwythos-9b | — | LLM generation only |
+**There are two vector widths in the fleet, and they are not interchangeable.**
 
-> **Corrections (2026-09-20, verified against the running services):** output
-> dims are **2560** (not 1024/MRL — every collection measures 2560d). The
-> 0.6B utility tiers (`llama-speed-embed` :8007, `qwen-reranker-fast` :8008)
-> are **retired** — both ports are dead. There is no BGE-M3 anywhere in the
-> stack: embed = `Qwen3-Embedding-8B`, rerank = `Qwen3-Reranker-8B`, local
-> llama.cpp + DeepInfra.
+| Store | Model | Dim | Serves |
+|---|---|---|---|
+| **Corpus / RAG** | `Qwen/Qwen3-Embedding-8B` | **4096** | rugbrain search, context-crypto, all `*_8b` collections |
+| **Memory** | `Qwen/Qwen3-Embedding-0.6B` | **1024** | supermemory, graphiti |
 
-**Bind reality (2026-09-20):** `:8003`/`:8004` listen on **127.0.0.1**
-(verified with `ss`); the historical docker-bridge (`172.22.0.1`) guidance
-predates the current units — check `ss -tlnp` before pointing a client, and
-never assume a bind from this doc alone.
-
-## The Two Iron Rules
-
-1. **Cross-model mismatch**: same dims ≠ same space. A 0.6B query against
-   a 4B-embedded collection returns confident garbage. Corpus search and
-   ingestion are DEEP-tier only; the fast tier serves utility tasks where
-   both sides run 0.6B.
-2. **Free-first always**: local servers → OpenRouter paid (backup acct)
-   → OpenRouter free (main acct). Cloud is a fallback, never a default.
-
-## Tier Matrix Per Product (2026-09-20)
-
-| Product | Embed | Rerank | Chat |
-|---------|-------|--------|------|
-| **rmi-backend** | `Qwen3-Embedding-8B` (DeepInfra + local :8004) via rugbrain | via rugbrain | — |
-| **rugbrain** | `Qwen3-Embedding-8B` (DeepInfra canonical → local :8004) | `Qwen3-Reranker-8B` :8003 + DeepInfra hosted | `qwythos-9b` :8009 (`RAG_CHAT_MODEL`) |
-| **rugmunchbot** | :8004 via its router | — | **intent-routed**: `local/qwythos-9b` first (free, private) → cloud for quality-critical |
-| **lite-chain-indexer** | own pools | — | — |
-
-## Fallback Ladders (2026-09-20)
-
-### Embedding
-```
-DeepInfra Qwen/Qwen3-Embedding-8B   (canonical primary, 2560d, keyed)
-  ↓ unreachable
-local llama.cpp :8004               (SAME model ⇒ index-compatible fallback)
-  ↓ both down
-FAIL LOUD  (RAGUnavailableError → HTTP 503; no hash, no 0.6B, no MRL)
-```
-
-### Reranking
-```
-local :8003 Qwen3-Reranker-8B (Q8_0)
-  ↓ strained/unreachable
-DeepInfra Qwen/Qwen3-Reranker-8B (hosted, same model)
-  ↓ both down
-FAIL-OPEN: pre-rerank order preserved (search never breaks)
-```
-
-### Chat (local-free first — "fast response" lane)
-```
-local qwythos-9b :8009              (our model; free, private, ~8-10 tok/s CPU)
-  ↓ quality-critical / latency budget exceeded
-cloud lanes via the consumer's router (bot: intent table in model_router.py)
-```
-
-## Environment Variables
-
-| Var | Default | Used by |
-|-----|---------|---------|
-| `QWEN_EMBED_URL` | http://127.0.0.1:8004/v1 | backend dispatcher, rugbrain |
-| `QWEN_FAST_URL` | (retired — :8007 dead) | backend dispatcher |
-| `RERANKER_URL` | http://172.22.0.1:8003 | backend + rugbrain rerank |
-| `RERANKER_URL_FAST` | http://172.22.0.1:8008 | rugbrain + backend live tier |
-| `RERANKER_LIVE_CANDIDATE_CAP` | 40 | live candidate cap |
-| `RERANKER_LIVE_TIMEOUT` | 6.0 | live budget (s) |
-| `RPC_ERROR_RATE_DAMPING` | 2.0 | indexer P2C success damping |
-| `OPENROUTER_BACKUP_API_KEY` | gopass | paid embedding fallback |
-| `OPENROUTER_API_KEY` | gopass | free embedding fallback |
-
-## Incident History (learned the hard way)
-
-1. **2560-dim ingestion breaker** (2026-08-24): server serves MRL 1024;
-   code demanded 2560 → every ingestion embed raised. Fix: DIMS=1024 +
-   truncate-oversized policy. Lesson: dims come from the LIVE server,
-   not the model card.
-2. **localhost defaults** (2026-08-24): 127.0.0.1:8003 refused — services
-   bind the bridge IP. RugBrain's deep rerank had never served. Lesson:
-   defaults must match deployment reality; verified by curl, not docs.
-3. **Dictionary citations** (2026-08-23): SearXNG matched filler words
-   ("give") → irrelevant pages cited as sources. Fix: query cleaning +
-   keyword-overlap filter + source-integrity prompt rules.
-
-## Verification Commands
+Same family, different width. A 0.6B/1024 query against a 4096 corpus returns
+confident garbage — the widths are not a cheaper version of each other, they are
+different vector spaces. Every collection's width is checkable and must be:
 
 ```bash
-# All four servers serving correct models/dims:
-curl -s http://172.22.0.1:8004/v1/embeddings -H 'Content-Type: application/json' \
-  -d '{"input":["t"],"model":"qwen3-embedding-8b"}' | jq '.data[0].embedding | length'   # 1024
-curl -s -X POST http://172.22.0.1:8008/rerank -H 'Content-Type: application/json' \
-  -d '{"query":"rug","documents":["a","b"]}' | jq '.results[0].relevance_score'
-
-# Dispatcher order (backend):
-python3 -c "from app.rate_limiter import configure_providers; configure_providers(True)"
-
-# Migration health:
-systemctl is-active migrate-embeds.service
+curl -s http://127.0.0.1:6334/collections/<name> \
+  | python3 -c "import json,sys;print(json.load(sys.stdin)['result']['config']['params']['vectors'])"
 ```
+
+Measured 2026-11-12: `wallet_profiles_8b` 4096, `master_skills_8b` 4096,
+`codebase_reference_v2_8b` 4096; supermemory reports
+`SUPERMEMORY_EMBEDDING_DIMENSIONS=1024` with `Qwen/Qwen3-Embedding-0.6B`.
+
+## Live lanes (as measured, not as remembered)
+
+| Lane | Endpoint | Model | Dim | Status 2026-11-12 |
+|---|---|---|---|---|
+| Corpus embed (hosted) | `api.siliconflow.com` | `Qwen3-Embedding-8B` | 4096 | **primary** |
+| Corpus embed (local) | `:8004` | Qwen3-Embedding-8B | 4096 | **DOWN** — do not assume it |
+| Memory embed | `:8024` | `Qwen3-Embedding-0.6B` | 1024 | live, warm |
+| Memory rerank | `:8030` | `Qwen3-Reranker-0.6B` | scores | live, warm |
+| Corpus rerank (hosted) | `api.siliconflow.com/v1/rerank` | `Qwen3-Reranker-8B` | scores | **primary** |
+| Legacy rerank | `:8003` | — | — | **retired, port dead** |
+
+`:8024` and `:8030` belong to the **memory** stack. They are live and healthy —
+they are simply not a corpus lane, and pointing corpus traffic at them is the
+error this doc exists to prevent.
+
+## Rerank chain
+
+Corpus rerank is **hosted 8B first, local 0.6B last**, in this order:
+
+```
+siliconflow 8B → openrouter 8B → openrouter2 8B → deepinfra 8B → :8030 (0.6B, degraded)
+```
+
+Provider order and credentials: `src/rugbrain/rerank_lanes.py` (`_PROVIDERS`),
+each with its own key file. The local 0.6B rung is a **degraded fallback only**:
+unranked results beat no results, and the returned lane label says which rung
+answered (`search/rerank.py` publishes it), so a 0.6B answer is never presented
+as an 8B one.
+
+Config that controls it (`.env.rag`):
+
+| Key | Meaning |
+|---|---|
+| `RERANK_HOSTED` | `1` enables the hosted 8B chain. `0` leaves only the local head. |
+| `RERANKER_URL` | corpus rerank endpoint (hosted) |
+| `RERANK_MODEL_ID` | `Qwen/Qwen3-Reranker-8B` |
+| `RERANK_FAST_URL` | the local 0.6B degraded rung |
+| `RERANKER_TIMEOUT` / `RERANK_CALL_TIMEOUT` | caller-side caps |
+
+**Historical failure, recorded because it recurred (2026-11-12):**
+`RERANK_HOSTED=0` combined with `RERANKER_URL=http://…:8030/v1/rerank` meant the
+only rung corpus search could reach was the 0.6B **memory** head. Nothing failed
+loudly — reranking worked, at the wrong model. Both values are now hosted-8B
+primary with the 0.6B rung explicitly last.
+
+## Embed chain
+
+`RAG_EMBED_BACKEND=auto` walks the chain and the width guard refuses a mismatch
+rather than mixing spaces. `EMBED_PROVIDER` must **not** be `local`/`int`:
+`startup_checks.assert_runtime_config` refuses to boot on those values, and a
+compose default of `local` is how a stale image ran for a week against a
+config the code had already rejected.
+
+Endpoints are owned by the **deployment** (`.env.rag`), not by compose defaults.
+A compose default naming one listener is how a dead port becomes a silent hang
+instead of a visible config error.
+
+## Local-only mode
+
+Supermemory and graphiti are fully local: `:8024` (embed) and `:8030` (rerank),
+1024-d, no cloud call. That is deliberate — memory holds agent notes, not corpus
+content, and it must work when the box is offline. Do not "upgrade" them to 8B:
+supermemory's pgvector HNSW index caps at 2000d.
+
+## What is NOT true (and was in earlier revisions of this page)
+
+- ~~2560 dims~~ — no collection is 2560; the corpus is 4096. The 2560 figure
+  came from a retired 4B lane and was repeated for months.
+- ~~`:8004` is the working local default~~ — measured DOWN on 2026-11-12.
+- ~~`:8003` deep rerank~~ — retired, port dead.
+- ~~"fast tier" `:8007`/`:8008`~~ — both retired.
+- ~~BGE-M3 anywhere~~ — never existed in this stack.
+- ~~`rerank-8b` LiteLLM alias~~ — not routable via `/v1/rerank`; call
+  `siliconflow/Qwen/Qwen3-Reranker-8B` explicitly.
+
+## Verifying the live state
+
+```bash
+# corpus lane, with the dim it actually answered in
+python3 -c "from rugbrain.entity_query import *"   # no; use the MCP tool:
+# context-crypto embed_status  -> {lanes:{corpus:{dim:4096},memory:{dim:1024}}}
+```
+
+`embed_status` is the authority: it reports the lane that **answered**, the
+measured dim, and the expected dim side by side. A doc that disagrees with it is
+wrong.

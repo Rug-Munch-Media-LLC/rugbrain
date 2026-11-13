@@ -5,10 +5,10 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-from rugbrain.dim_drift_file_scan import _scan_file
-from rugbrain.dim_drift_files import _iter_python_files
-from rugbrain.dim_drift_registry import retired_dims, retired_models
-from rugbrain.dim_drift_types import StaticCheck
+from rugbrain.dimdrift.file_scan import _scan_file
+from rugbrain.dimdrift.files import _iter_python_files
+from rugbrain.dimdrift.registry import retired_dims, retired_models
+from rugbrain.dimdrift.types import StaticCheck
 
 
 def scan_static(

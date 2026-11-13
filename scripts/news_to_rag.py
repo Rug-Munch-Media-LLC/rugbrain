@@ -56,7 +56,7 @@ from typing import Any
 import asyncpg
 import httpx
 
-from rugbrain.news_filter import is_noise_article
+from rugbrain.newsflow.filter import is_noise_article
 
 logger = logging.getLogger("news_to_rag")
 

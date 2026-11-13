@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from rugbrain.dim_drift_registry import canonical_model, retired_dims, retired_models
+from rugbrain.dimdrift.registry import canonical_model, retired_dims, retired_models
 
 # ── Result types ───────────────────────────────────────────────────────────
 

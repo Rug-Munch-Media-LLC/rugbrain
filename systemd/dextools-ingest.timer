@@ -1,0 +1,15 @@
+[Unit]
+Description=DEXTools API ingest — hourly
+Documentation=https://git.rugmunch.io/RugMunchMedia/rugbrain
+Requires=dextools-ingest.service
+
+# Hourly, with a jitter window so it does not land on the same minute as the
+# 15-minute news ingest or the other hourly jobs. Persistent=true means a missed
+# run (box down) fires once on the next boot instead of being silently skipped.
+[Timer]
+OnCalendar=hourly
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target
