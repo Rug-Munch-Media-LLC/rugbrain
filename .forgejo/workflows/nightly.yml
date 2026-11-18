@@ -15,6 +15,9 @@ jobs:
   # only OSS repo without it; ops:/security:/migrate types allowed).
   commitlint:
     runs-on: docker-x64
+    # Bounded on purpose — an uncapped job waits on the runner default,
+    # which is how a hung worker reads as a 20-minute suite (2026-11-18).
+    timeout-minutes: 15
     container:
       # node-only slim image lacks git — commitlint shells out to `git merge-base`.
       image: nikolaik/python-nodejs:python3.12-nodejs22
@@ -36,6 +39,9 @@ jobs:
 
   docker-lint:
     runs-on: docker-x64
+    # Bounded on purpose — an uncapped job waits on the runner default,
+    # which is how a hung worker reads as a 20-minute suite (2026-11-18).
+    timeout-minutes: 15
     container:
       image: nikolaik/python-nodejs:python3.12-nodejs22
     steps:
@@ -52,6 +58,9 @@ jobs:
   # ── Container scan (trivy) ────────────────────────────────────
   container-scan:
     runs-on: docker-x64
+    # Bounded on purpose — an uncapped job waits on the runner default,
+    # which is how a hung worker reads as a 20-minute suite (2026-11-18).
+    timeout-minutes: 15
     container:
       image: nikolaik/python-nodejs:python3.12-nodejs22
     steps:
@@ -64,6 +73,9 @@ jobs:
 
   decoupled:
     runs-on: docker-x64
+    # Bounded on purpose — an uncapped job waits on the runner default,
+    # which is how a hung worker reads as a 20-minute suite (2026-11-18).
+    timeout-minutes: 15
     container:
       image: nikolaik/python-nodejs:python3.12-nodejs22
     steps:
@@ -78,6 +90,9 @@ jobs:
 # Append these jobs under `jobs:` in any repo's ci.yml. Self-contained.
   supply-chain:
     runs-on: docker-x64
+    # Bounded on purpose — an uncapped job waits on the runner default,
+    # which is how a hung worker reads as a 20-minute suite (2026-11-18).
+    timeout-minutes: 15
     container:
       image: nikolaik/python-nodejs:python3.11-nodejs22
     steps:
@@ -97,6 +112,9 @@ jobs:
   nightly-deep-scan:
     if: ${{ github.event_name == 'schedule' }}
     runs-on: docker-x64
+    # Bounded on purpose — an uncapped job waits on the runner default,
+    # which is how a hung worker reads as a 20-minute suite (2026-11-18).
+    timeout-minutes: 60
     container:
       image: nikolaik/python-nodejs:python3.11-nodejs22
     steps:
@@ -116,6 +134,9 @@ jobs:
   nightly-api-fuzz:
     if: ${{ github.event_name == 'schedule' }}
     runs-on: docker-x64
+    # Bounded on purpose — an uncapped job waits on the runner default,
+    # which is how a hung worker reads as a 20-minute suite (2026-11-18).
+    timeout-minutes: 60
     container:
       image: nikolaik/python-nodejs:python3.11-nodejs22
     steps:
@@ -130,6 +151,9 @@ jobs:
   # verifies it is a parseable CycloneDX document before upload.
   sbom:
     runs-on: docker-x64
+    # Bounded on purpose — an uncapped job waits on the runner default,
+    # which is how a hung worker reads as a 20-minute suite (2026-11-18).
+    timeout-minutes: 15
     container:
       image: nikolaik/python-nodejs:python3.12-nodejs22
     steps:
@@ -161,6 +185,9 @@ jobs:
   # OIDC issues workflow tokens for this repo (git.rugmunch.io issuer).
   sign-image:
     runs-on: docker-x64
+    # Bounded on purpose — an uncapped job waits on the runner default,
+    # which is how a hung worker reads as a 20-minute suite (2026-11-18).
+    timeout-minutes: 15
     if: github.ref == 'refs/heads/main'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -207,6 +234,9 @@ jobs:
   # nikolaik image ships build tooling) so success conditions match.
   pip-audit:
     runs-on: docker-x64
+    # Bounded on purpose — an uncapped job waits on the runner default,
+    # which is how a hung worker reads as a 20-minute suite (2026-11-18).
+    timeout-minutes: 25
     container:
       image: nikolaik/python-nodejs:python3.12-nodejs22
     steps:
@@ -222,6 +252,9 @@ jobs:
   # ── Dependency freshness (libyear) ───────────────────────────
   deps-freshness:
     runs-on: docker-x64
+    # Bounded on purpose — an uncapped job waits on the runner default,
+    # which is how a hung worker reads as a 20-minute suite (2026-11-18).
+    timeout-minutes: 25
     continue-on-error: true  # advisory — flags drift, never blocks
     container:
       image: nikolaik/python-nodejs:python3.11-nodejs22
@@ -239,6 +272,9 @@ jobs:
   # [tool.mutmut] in pyproject.toml (source_paths = src/rugbrain).
   mutation-test:
     runs-on: docker-x64
+    # Bounded on purpose — an uncapped job waits on the runner default,
+    # which is how a hung worker reads as a 20-minute suite (2026-11-18).
+    timeout-minutes: 25
     continue-on-error: true  # informational only for now
     container:
       image: nikolaik/python-nodejs:python3.12-nodejs22
