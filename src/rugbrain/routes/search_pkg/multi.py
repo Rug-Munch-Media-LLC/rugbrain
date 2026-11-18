@@ -140,11 +140,17 @@ async def search_multi(
         try:
             from rugbrain.reranker import rerank as _rerank
 
-            top_n = min(len(fused), 40)
+            # 2026-11-04: 20 docs x 2000 chars on the CPU 0.6B cross-encoder ran
+            # past the client budget and the lane returned ZERO results, so the
+            # route reported reranker_applied=false while the lane itself worked
+            # (a 20-doc synthetic call took 22s; real 2k-char chunks take far
+            # longer). Cap the interactive pool and the per-doc window so the
+            # call completes inside the budget instead of failing open.
+            top_n = min(len(fused), max(3, lim))
             docs = []
             for r in fused[:top_n]:
                 txt = r.get("content") or r.get("text") or r.get("title") or r.get("summary") or ""
-                docs.append(str(txt)[:2000])
+                docs.append(str(txt)[:1000])
             reranked = await _rerank(q, docs, top_k=min(top_n, lim))
             if reranked:
                 for r in reranked:
@@ -157,7 +163,10 @@ async def search_multi(
                 )
                 reranker_applied = True
         except Exception as e:
-            logger.debug("search_multi rerank failed (non-critical): %s", e)
+            # 2026-11-04: a failed rerank silently produced reranker_applied=false
+            # with no trace at INFO. It is non-critical for the response, but it
+            # must be visible or the local-lane wiring looks broken for no reason.
+            logger.warning("search_multi rerank failed (non-critical): %s", e)
 
     return {
         "results": [sanitize_public_result(result) for result in fused[:lim]],
