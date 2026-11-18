@@ -13,7 +13,7 @@ from rugbrain.alert_routes import router as alerts_router
 from rugbrain.endpoints import router as rag_router
 from rugbrain.endpoints import scam_check_router
 from rugbrain.metrics import metrics_router
-from rugbrain.news_feed import news_feed_router
+from rugbrain.newsflow.feed import news_feed_router
 from rugbrain.routes.content import router as content_router
 from rugbrain.routes.core import embed_text as embed_text_route
 from rugbrain.routes.daily_rug import router as daily_rug_router
