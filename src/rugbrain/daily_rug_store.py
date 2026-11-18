@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 STORY_DIR_ENV = "RUGBRAIN_STORY_DIR"
+STORE_BACKEND_ENV = "RUGBRAIN_STORY_STORE"
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{2,79}$")
 
 
@@ -68,8 +69,18 @@ class FileStoryStore:
         return record
 
 
-def default_store() -> FileStoryStore:
-    """``RUGBRAIN_STORY_DIR`` or ``<repo>/data/stories``."""
+def default_store() -> StoryStore:
+    """The configured store: ``file`` (default) or ``ghost``.
+
+    ``RUGBRAIN_STORY_STORE=ghost`` swaps the file store for the Ghost Admin API
+    adapter without changing the publication path — ``publish_daily_rug`` only
+    ever sees ``upsert`` and ``get``. The import is lazy so the file store keeps
+    no HTTP dependency.
+    """
+    if (os.getenv(STORE_BACKEND_ENV) or "file").strip().lower() == "ghost":
+        from rugbrain.daily_rug_ghost import ghost_store
+
+        return ghost_store()
     override = os.getenv(STORY_DIR_ENV, "").strip()
     root = Path(override) if override else Path(__file__).resolve().parents[2] / "data" / "stories"
     return FileStoryStore(root)

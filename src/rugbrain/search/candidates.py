@@ -37,12 +37,18 @@ def to_candidates(points: Any) -> list[dict[str, Any]]:
     out = []
     for p in points:
         payload = p.payload or {}
+        meta = payload.get("metadata", {})
+        # Ingest quality gate: shell/JS pages keep their points but never rank.
+        if isinstance(meta, dict) and (
+            meta.get("retrieval_excluded") is True or meta.get("quality") == "low_signal"
+        ):
+            continue
         body = payload_text(payload)
         out.append(
             {
                 "text": body,
                 "content": body,
-                "meta": payload.get("metadata", {}),
+                "meta": meta,
                 "id": str(p.id),
             }
         )

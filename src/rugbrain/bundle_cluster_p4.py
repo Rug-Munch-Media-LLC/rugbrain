@@ -1,11 +1,14 @@
 """bundle_cluster.py split part: find_similar_bundles, search_clusters_by_description, index_bundle_detection, index_cluster_detection, backfill_label_templates."""
-from typing import Any
+
 import hashlib
 import json
 import logging
+from typing import Any
+
 from .bundle_cluster_p1 import embed_bundle_profile, logger  # noqa: F401
 from .bundle_cluster_p2 import embed_cluster_profile  # noqa: F401
 from .bundle_cluster_p3 import CLUSTER_LABEL_TEMPLATES, auto_label_cluster  # noqa: F401
+
 
 async def find_similar_bundles(
     target_bundle: dict[str, Any],
@@ -23,6 +26,7 @@ async def find_similar_bundles(
         limit=limit,
         min_similarity=min_similarity,
     )
+
 
 async def search_clusters_by_description(
     query: str,
@@ -68,6 +72,7 @@ async def search_clusters_by_description(
 
     return results
 
+
 async def index_bundle_detection(bundle: dict[str, Any]) -> str:
     """
     After bundle detection runs, index the result in RAG.
@@ -107,6 +112,7 @@ Top3 holder %: {bundle.get("top3_holder_percent", 0):.1f}%"""
 
     logger.info("Indexed bundle %s for token %s", bundle_id, token)
     return bundle_id
+
 
 async def index_cluster_detection(cluster: dict[str, Any]) -> dict[str, Any]:
     """
@@ -163,6 +169,7 @@ All labels: {json.dumps(labels["all_labels"])}"""
         "cluster_id": cluster_id,
         **labels,
     }
+
 
 async def backfill_label_templates() -> int:
     """Index all cluster label templates into pgvector for auto-labeling."""

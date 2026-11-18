@@ -34,7 +34,7 @@ from typing import Any
 import httpx
 import numpy as np
 
-from rugbrain.dim_drift import DEFAULT_QDRANT_URL
+from rugbrain.dimdrift import DEFAULT_QDRANT_URL
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
 logger = logging.getLogger("seed_all")

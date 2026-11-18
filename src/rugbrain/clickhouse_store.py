@@ -5,8 +5,9 @@ env-driven config, lazily imported clickhouse_connect, same port fallback. No
 second client, no second config path. The resolver lives in
 ``rugbrain.clickhouse_labels``; this module is only the plumbing and the DDL.
 
-SAFETY: the ``rmi`` user can CREATE TABLE in ``wallet_memory`` but NOT CREATE
-DATABASE and NOT DROP anything. Nothing here drops.
+SAFETY: the configured writer account can CREATE TABLE in its own database but
+NOT CREATE DATABASE and NOT DROP anything. Nothing here drops. Which database
+that is comes from configuration, not from this file.
 """
 
 from __future__ import annotations
@@ -27,8 +28,9 @@ CLICKHOUSE_INTERFACE = os.getenv("CLICKHOUSE_INTERFACE", "http")
 CLICKHOUSE_USER = os.getenv("CLICKHOUSE_USER", "rmi")
 CLICKHOUSE_PASSWORD = os.getenv("CLICKHOUSE_PASSWORD", "")
 CLICKHOUSE_DATABASE = os.getenv("CLICKHOUSE_DATABASE", "rmi")
-# wallet_memory is the only database the rmi user may CREATE TABLE in.
-CLICKHOUSE_FALLBACK_DATABASE = os.getenv("CLICKHOUSE_FALLBACK_DATABASE", "wallet_memory")
+# The database the writer account may CREATE TABLE in. Deployment-configured:
+# naming it in source publishes our layout from a repo that ships publicly.
+CLICKHOUSE_FALLBACK_DATABASE = os.getenv("CLICKHOUSE_FALLBACK_DATABASE", "rmi")
 
 SCAN_TABLE = os.getenv("CLICKHOUSE_SCAN_LABELS_TABLE", "rag_scan_labels")
 PROVENANCE = "qdrant:scan_intel"
@@ -78,8 +80,22 @@ ORDER BY (address, chain_id, doc_id)
 # ClickHouse cannot bind identifiers as query parameters, so db/table names are
 # interpolated into SQL. They are module constants, never request input; this
 # allowlist makes that fail closed rather than open.
-ALLOWED_DATABASES = frozenset({"rmi", "wallet_memory"})
-ALLOWED_TABLES = frozenset({"rag_scan_labels"})
+#: Databases a deployment may read. `rag_scan_labels` lives in `rmi` here, but
+#: the pairing is an operator fact, so extra databases are configuration
+#: (CLICKHOUSE_ALLOWED_DATABASES) rather than a literal that publishes layout
+#: from a repo that ships publicly.
+_EXTRA_DATABASES = frozenset(
+    d.strip() for d in os.getenv("CLICKHOUSE_ALLOWED_DATABASES", "").split(",") if d.strip()
+)
+ALLOWED_DATABASES = frozenset({"rmi"}) | _EXTRA_DATABASES
+#: Extra tables a deployment may read, from ENTITY_REGISTRY_EXTRA_TABLES
+#: (comma-separated). Configurable rather than a literal: which registry a
+#: deployment holds is an operator fact, and baking a name in publishes topology
+#: from a repo that ships publicly.
+_EXTRA_TABLES = frozenset(
+    t.strip() for t in os.getenv("ENTITY_REGISTRY_EXTRA_TABLES", "").split(",") if t.strip()
+)
+ALLOWED_TABLES = frozenset({"rag_scan_labels"}) | _EXTRA_TABLES
 
 
 def settings() -> dict[str, str]:

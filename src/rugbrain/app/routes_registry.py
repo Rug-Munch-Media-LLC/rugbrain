@@ -17,6 +17,7 @@ from rugbrain.news_feed import news_feed_router
 from rugbrain.routes.content import router as content_router
 from rugbrain.routes.core import embed_text as embed_text_route
 from rugbrain.routes.daily_rug import router as daily_rug_router
+from rugbrain.routes.entity import router as entity_router
 from rugbrain.routes.intel_ranking import router as intel_ranking_router
 from rugbrain.routes.search_federated import router as federated_router
 from rugbrain.routes.ta import router as ta_router
@@ -41,6 +42,7 @@ def include_all_routers(app: FastAPI) -> None:
     app.include_router(intel_ranking_router)  # /api/v1/intel/ranking — materialised juicy ranking
     app.include_router(daily_rug_router)  # /api/v1/content/daily-rug — publish + read
     app.include_router(federated_router)  # /api/v1/search/federated — multi-backend
+    app.include_router(entity_router)  # /api/v1/entity/* — address identity from the label registry
     app.include_router(ta_router)  # /api/v1/ta/* — technical-analysis signals
     app.include_router(ta_indicators_router)  # /api/v1/ta/indicators — last-bar RSI/ATR/trend
     app.include_router(trending_router)  # /api/v1/trending — ONE market trending engine

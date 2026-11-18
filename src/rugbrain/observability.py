@@ -16,6 +16,9 @@ from typing import Any
 logger = logging.getLogger("rag.observability")
 
 LANGFUSE_AVAILABLE = False
+#: Always defined so ``from rugbrain.observability import _langfuse`` cannot
+#: fail with ImportError when Langfuse keys are absent (boot crash guard).
+_langfuse: Any | None = None
 try:
     from langfuse import Langfuse
 
@@ -148,12 +151,6 @@ def trace_ingest(docs: int, collection: str) -> None:
                 name="rag.ingest",
                 metadata={"docs": docs, "collection": collection},
             )
-
-
-def trace_error(error_type: str, detail: str = "") -> None:
-    """Record an error."""
-    _metrics.errors += 1
-    logger.warning("RAG error [%s]: %s", error_type, detail[:200])
 
 
 @asynccontextmanager

@@ -4,8 +4,12 @@ from __future__ import annotations
 
 import os
 
-#: Values that name the retired local llama.cpp embed lane.
-RETIRED_EMBED_PROVIDERS = ("int", "local")
+#: Values that name a retired embed lane.
+#: 2026-11-04 operator directive: `local` is LIVE again (Qwen3-Embedding-8B on
+#: :8004, 4096-d). It was retired when the 4B ladder was removed, but every
+#: hosted rung is currently out of credit (deepinfra/siliconflow 402), so the
+#: local lane is the only working path. Only `int` stays retired.
+RETIRED_EMBED_PROVIDERS = ("int",)
 
 
 def assert_runtime_config() -> None:
