@@ -86,9 +86,7 @@ def evaluate(repo: Path) -> Drift | None:
     problems = []
     if name != CANON_NAME:
         problems.append(
-            f"name {name!r} != {CANON_NAME!r}"
-            if name
-            else "name UNSET (inherits machine default)"
+            f"name {name!r} != {CANON_NAME!r}" if name else "name UNSET (inherits machine default)"
         )
     if email != CANON_EMAIL:
         problems.append(

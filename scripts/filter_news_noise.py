@@ -34,6 +34,7 @@ from rugbrain.newsflow.filter import classify_payload
 
 QDRANT = os.getenv("QDRANT_URL", "http://127.0.0.1:6334").rstrip("/")
 
+
 def classify(payload: dict) -> str:
     """Delegate to the shared classifier (rugbrain.newsflow.filter)."""
     return classify_payload(payload)

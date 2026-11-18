@@ -79,7 +79,6 @@ def gate_against_baseline(counts: dict[str, int], path: Path, quiet: bool) -> in
         return 1
     if not quiet:
         print(
-            f"dangling: {sum(counts.values())} branch(es) within baseline "
-            f"({len(counts)} repo(s))"
+            f"dangling: {sum(counts.values())} branch(es) within baseline ({len(counts)} repo(s))"
         )
     return 0

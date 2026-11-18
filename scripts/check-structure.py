@@ -27,9 +27,9 @@ def _canon_thresholds() -> tuple[int, int]:
     than defaulted: falling back to a number recreates the drift.
     """
     import json as _json
-    from pathlib import Path as _P
+    from pathlib import Path
 
-    for parent in [_P(__file__).resolve(), *_P(__file__).resolve().parents]:
+    for parent in [Path(__file__).resolve(), *Path(__file__).resolve().parents]:
         candidate = parent / "standards" / "quality-thresholds.json"
         if candidate.is_file():
             limits = _json.loads(candidate.read_text(encoding="utf-8"))["thresholds"]

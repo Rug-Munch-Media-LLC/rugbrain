@@ -78,11 +78,11 @@ def _is_structurally_one_unit(rel: str, facts: dict) -> bool:
 
 def _structure(rel: str) -> dict:
     """Structural facts for one repo-relative path, or {} when unreadable."""
-    from pathlib import Path as _P
+    from pathlib import Path
 
     import structure_metrics as sm
 
-    here = _P(__file__).resolve().parent
+    here = Path(__file__).resolve().parent
     for base in (here.parent, here.parent.parent):
         candidate = base / rel
         if candidate.is_file():
@@ -142,7 +142,9 @@ def _failures(
         if f not in base_files:
             out.append(f"NEW god file: {f} — {detail}")
         elif facts and facts.get("functions", 0) > base_files[f]:
-            out.append(f"god file GREW: {f} ({base_files[f]} -> {facts['functions']} functions) — {detail}")
+            out.append(
+                f"god file GREW: {f} ({base_files[f]} -> {facts['functions']} functions) — {detail}"
+            )
     for f, n in sorted(monkey.items()):
         if f not in base_monkey:
             out.append(
@@ -171,16 +173,14 @@ def _report(r: Report) -> None:
     long_funcs, base_files = r.long_funcs, r.base_files
     max_file, max_func = r.max_file, r.max_func
     gods = {f: n for f, n in files.items() if n > max_file}
-    print(
-        f"structure gate: {len(files)} files scanned | god files (grandfathered): {len(gods)}"
-    )
+    print(f"structure gate: {len(files)} files scanned | god files (grandfathered): {len(gods)}")
     for f, n in sorted(gods.items(), key=lambda kv: -kv[1]):
         budget = base_files.get(f)
-        print(f"  {f}: {n} lines (context only)" + (f" | functions budget {budget}" if budget else ""))
-    if long_funcs:
         print(
-            f"  WARN: {len(long_funcs)} function(s) > {max_func} lines (non-blocking):"
+            f"  {f}: {n} lines (context only)" + (f" | functions budget {budget}" if budget else "")
         )
+    if long_funcs:
+        print(f"  WARN: {len(long_funcs)} function(s) > {max_func} lines (non-blocking):")
         for lf in long_funcs[:6]:
             print(f"    {lf}")
     print(

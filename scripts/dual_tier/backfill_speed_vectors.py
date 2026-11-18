@@ -44,7 +44,7 @@ MARKER_FIELD = "speed_embedded"
 def migration_active() -> bool:
     try:
         out = subprocess.run(
-            ["systemctl", "is-active", "rag-embed-migration"],  # noqa: S607 — fixed path, no user input
+            ["systemctl", "is-active", "rag-embed-migration"],
             capture_output=True,
             text=True,
             timeout=10,
@@ -73,7 +73,9 @@ async def backfill(batch_size: int, sleep_secs: float) -> None:
             if not points:
                 break
 
-            todo = [p for p in points if not ((p.payload or {}) if p.payload else {}).get(MARKER_FIELD)]
+            todo = [
+                p for p in points if not ((p.payload or {}) if p.payload else {}).get(MARKER_FIELD)
+            ]
             skipped += len(points) - len(todo)
             if todo:
                 texts = [(p.payload or {}).get("text", "") for p in todo]

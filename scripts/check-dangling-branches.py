@@ -117,9 +117,7 @@ def _parked_elsewhere(repo: Path, branch: str) -> bool:
     rc, head = git(repo, "rev-parse", branch)
     if rc != 0 or not head.strip():
         return False
-    rc, out = git(
-        repo, "for-each-ref", "--format=%(refname:short) %(objectname)", "refs/heads"
-    )
+    rc, out = git(repo, "for-each-ref", "--format=%(refname:short) %(objectname)", "refs/heads")
     if rc != 0:
         return False
     target = head.strip()
@@ -139,10 +137,7 @@ def _superseded(repo: Path, branch: str) -> bool:
     rc, out = git(repo, "cherry", "main", branch)
     if rc != 0:
         return False
-    for line in out.splitlines():
-        if line.startswith("+"):
-            return False
-    return True
+    return not any(line.startswith("+") for line in out.splitlines())
 
 
 def _count(repo: Path, args: list[str]) -> int:
@@ -170,11 +165,7 @@ def _subject(repo: Path, branch: str) -> str:
 
 def classify(repo: Path, branch: str) -> Branch | None:
     """One branch's verdict. None when main is missing (cannot evaluate)."""
-    if (
-        _landed(repo, branch)
-        or _superseded(repo, branch)
-        or _parked_elsewhere(repo, branch)
-    ):
+    if _landed(repo, branch) or _superseded(repo, branch) or _parked_elsewhere(repo, branch):
         return None
     return Branch(
         repo=repo.name,

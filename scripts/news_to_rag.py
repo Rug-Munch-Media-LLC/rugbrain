@@ -676,8 +676,14 @@ def main() -> None:
             stats = asyncio.run(purge_orphans())
         else:
             stats = asyncio.run(
-                run(limit, max_chunks, args.model, newest_first=not args.oldest_first,
-                    shard=args.shard, shards=args.shards)
+                run(
+                    limit,
+                    max_chunks,
+                    args.model,
+                    newest_first=not args.oldest_first,
+                    shard=args.shard,
+                    shards=args.shards,
+                )
             )
     except Exception as e:  # surface cleanly to cron/journald
         logger.error("news_to_rag_failed err=%s", e)

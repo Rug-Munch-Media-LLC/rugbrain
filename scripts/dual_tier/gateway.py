@@ -106,7 +106,10 @@ class CryptoRAGGateway:
                 collection_name=COLLECTION, query=vec, using=vector, limit=limit
             )
             candidates = [
-                {"text": (p.payload or {}).get("text", ""), "meta": (p.payload or {}).get("metadata", {})}
+                {
+                    "text": (p.payload or {}).get("text", ""),
+                    "meta": (p.payload or {}).get("metadata", {}),
+                }
                 for p in hits.points
             ]
             contexts = await self._rerank(http, rerank_url, query, candidates)

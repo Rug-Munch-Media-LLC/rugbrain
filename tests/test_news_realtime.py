@@ -109,9 +109,7 @@ async def test_process_news_batch_creates_story(monkeypatch: pytest.MonkeyPatch)
     async def fake_find_matching(title: Any, embedding: Any, threshold: Any) -> None:
         return None
 
-    async def fake_cluster_articles(
-        articles: Any, threshold: float = 0.72
-    ) -> Any:
+    async def fake_cluster_articles(articles: Any, threshold: float = 0.72) -> Any:
         from rugbrain.newsflow.clustering import build_story
 
         return [build_story(articles)]
@@ -170,9 +168,7 @@ async def test_process_news_batch_extends_existing(monkeypatch: pytest.MonkeyPat
         "a2", "Ethereum ETF gets green light", "https://theblock.co/2", "2026-08-05T10:00:00Z"
     )
 
-    async def fake_find_matching(
-            title: Any, embedding: Any, threshold: Any
-        ) -> Any:
+    async def fake_find_matching(title: Any, embedding: Any, threshold: Any) -> Any:
         return existing
 
     async def fake_rank_story(story: Any) -> Any:

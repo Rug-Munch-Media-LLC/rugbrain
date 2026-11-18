@@ -97,17 +97,12 @@ def inspect_file(path: Path) -> dict | None:
         tree = ast.parse(src)
     except (SyntaxError, OSError, ValueError):
         return None
-    funcs = [
-        n
-        for n in ast.walk(tree)
-        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
-    ]
+    funcs = [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
     worst = max((_cognitive(f) for f in funcs), default=0)
     fat = sum(
         1
         for f in funcs
-        if len(f.args.posonlyargs) + len(f.args.args) + len(f.args.kwonlyargs)
-        > MAX_PARAMS
+        if len(f.args.posonlyargs) + len(f.args.args) + len(f.args.kwonlyargs) > MAX_PARAMS
     )
     return {
         "functions": len(funcs),

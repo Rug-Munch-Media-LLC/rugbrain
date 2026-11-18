@@ -31,7 +31,9 @@ SOURCE_COLLECTIONS: Final[dict[str, str]] = {
 DEFAULT_QUERY: Final = "crypto market intelligence"
 
 
-async def fetch_feed_rows(query_text: str, source_list: list[str], per_source: int) -> list[dict[str, Any]]:
+async def fetch_feed_rows(
+    query_text: str, source_list: list[str], per_source: int
+) -> list[dict[str, Any]]:
     """Hybrid-search each selected source and tag each row with its source."""
     from rugbrain.embeddings import get_embedding
     from rugbrain.qdrant_store import QdrantVectorStore

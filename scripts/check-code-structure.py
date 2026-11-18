@@ -95,9 +95,7 @@ EXCLUDE_DIRS = {
 }
 EXCLUDE_FILES = {"structure-baseline.json"}
 
-MONKEY_RE = re.compile(
-    r"monkeypatch\.setattr|mocker\.patch|unittest\.mock\.patch|\bmock\.patch\("
-)
+MONKEY_RE = re.compile(r"monkeypatch\.setattr|mocker\.patch|unittest\.mock\.patch|\bmock\.patch\(")
 DEF_RE = re.compile(r"^(\s*)(?:async\s+)?def\s+([A-Za-z_][A-Za-z0-9_]*)")
 
 
