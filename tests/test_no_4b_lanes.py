@@ -23,9 +23,9 @@ ALLOWLIST = {
     "tests/test_embedder_tier_contracts.py",
     "tests/test_dim_drift.py",
     "src/rugbrain/dim_policy.py",
-    "src/rugbrain/dim_drift.py",
-    "src/rugbrain/dim_drift_nodes.py",
-    "src/rugbrain/dim_drift_shapes.py",
+    "src/rugbrain/dimdrift/__init__.py",
+    "src/rugbrain/dimdrift/nodes.py",
+    "src/rugbrain/dimdrift/shapes.py",
     "src/rugbrain/qdrant_store/lane_resolver.py",
 }
 SCAN_SUFFIXES = {".py", ".yml", ".yaml", ".md", ".example"}

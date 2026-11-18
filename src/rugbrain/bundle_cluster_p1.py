@@ -1,11 +1,14 @@
 """bundle_cluster.py split part: logger, embed_bundle_profile."""
-from typing import Any
+
 import hashlib
 import json
 import logging
+from typing import Any
+
 import numpy as np
 
 logger = logging.getLogger(__name__)
+
 
 def embed_bundle_profile(bundle: dict[str, Any]) -> list[float]:
     """

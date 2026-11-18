@@ -51,6 +51,12 @@ carrying a semantic ``doc_type``:
     (engineering_blog)
   * ``ossf_malicious_packages`` / ``cisa_kev`` — vulnerability registries
     (vulnerability_pattern)
+  * ``dextools_api``          — new pools + new tokens with inline scam audit
+    (dex_pools / token_audit, market_data)
+  * ``gmgn``                  — live launchpad token + creator snapshots
+    (token_snapshot / creator_profile, market_data)
+  * ``entity_labels``         — the fleet attribution registry projection
+    (entity_label, wallet_profiles) — reads scaner-owned table, never writes
 """
 
 from __future__ import annotations
@@ -71,9 +77,11 @@ from rugbrain.ingest_sources.defihacklabs import DeFiHackLabsSource
 from rugbrain.ingest_sources.defillama import DeFiLlamaSource
 from rugbrain.ingest_sources.deflabx import DeFiLabXSolRPDSource
 from rugbrain.ingest_sources.devdocs import DevDocsSource
+from rugbrain.ingest_sources.dextools_api import DextoolsSource
 from rugbrain.ingest_sources.eips import BIPsSource, EIPsSource
 from rugbrain.ingest_sources.emperor_cftc import EmperorMewCFTCSource
 from rugbrain.ingest_sources.eng_blogs import EngineeringBlogsSource
+from rugbrain.ingest_sources.entity_labels import EntityLabelsSource
 from rugbrain.ingest_sources.feeds import (
     CFTCPressReleasesSource,
     ImmunefiBlogSource,
@@ -83,6 +91,7 @@ from rugbrain.ingest_sources.feeds import (
 )
 from rugbrain.ingest_sources.forta_malicious_contracts import FortaMaliciousContractsSource
 from rugbrain.ingest_sources.fraudcoins_signatures import FraudCoinsSignaturesSource
+from rugbrain.ingest_sources.gmgn import GmgnSource
 from rugbrain.ingest_sources.hf_audit_archive import GCF3711AuditArchiveSource
 from rugbrain.ingest_sources.incidents import (
     BlockSecDefiPocSource,
@@ -168,6 +177,9 @@ SOURCES: tuple[Source, ...] = (
     NeodymeBlogSource(),
     CFTCPressReleasesSource(),
     CISAKevSource(),
+    GmgnSource(),
+    EntityLabelsSource(),
+    DextoolsSource(),
     OpenPhishSource(),
     URLHausSource(),
     YAuditForkBugsSource(),

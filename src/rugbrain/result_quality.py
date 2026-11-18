@@ -41,14 +41,38 @@ def _item_text(item: dict[str, Any]) -> str:
     return " ".join(str(p) for p in parts if p)
 
 
+def _text_of(item: dict[str, Any]) -> str:
+    """The body text of a search row, wherever the caller put it.
+
+    A Qdrant hit carries its fields under ``metadata`` (the payload), not at the
+    top level. Reading only ``item["content"]`` therefore returned "" for every
+    real row, so ``is_publishable_news`` rejected ALL of them and /feed/all served
+    an empty list while the corpus was full — measured 2026-11-13. Both shapes are
+    valid callers, so both are read.
+    """
+    direct = str(item.get("content", "") or "").strip()
+    if direct:
+        return direct
+    meta = item.get("metadata")
+    if isinstance(meta, dict):
+        return str(meta.get("content", "") or "").strip()
+    return ""
+
+
 def is_publishable_news(item: dict[str, Any]) -> bool:
     """True when *item* reads as editorial content rather than page chrome."""
-    return assess_content(_item_text(item)).ok
+    return assess_content(_text_of(item)).ok
 
 
 def _content_key(item: dict[str, Any]) -> str:
-    """Normalized identity of the story, ignoring source and score noise."""
-    content = re.sub(r"\s+", " ", str(item.get("content", "") or "")).strip().lower()
+    """Normalized identity of the story, ignoring source and score noise.
+
+    Uses :func:`_text_of`, so a Qdrant hit (fields under ``metadata``) and a plain
+    dict are deduped on the same basis. Reading only the top level keyed every
+    metadata-wrapped row to "" — which collapsed ALL of them to one key and left a
+    single result, the same defect class as is_publishable_news (2026-11-13).
+    """
+    content = re.sub(r"\s+", " ", _text_of(item)).strip().lower()
     if not content:
         return ""
     return hashlib.sha256(content[:400].encode()).hexdigest()

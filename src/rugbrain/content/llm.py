@@ -19,7 +19,7 @@ from typing import Any
 
 import httpx
 
-from rugbrain.content_engine import CHAT_TIMEOUT, CHAT_URL
+from rugbrain.content_writer import CHAT_TIMEOUT, CHAT_URL
 
 log = logging.getLogger(__name__)
 
@@ -65,14 +65,15 @@ async def chat(
                 response = await client.post(CHAT_URL, headers=headers, json=payload)
                 if response.status_code != 200:
                     log.warning(
-                        "edition_chat_http", model=model, status=response.status_code,
+                        "edition_chat_http",
+                        model=model,
+                        status=response.status_code,
                         attempt=attempt,
                     )
                     continue
                 body = response.json().get("choices", [{}])[0].get("message", {})
         except (httpx.HTTPError, ValueError, KeyError, IndexError) as exc:
-            log.warning("edition_chat_failed", model=model, error=str(exc)[:120],
-                        attempt=attempt)
+            log.warning("edition_chat_failed", model=model, error=str(exc)[:120], attempt=attempt)
             continue
         text = str(body.get("content") or "").strip()
         if text:

@@ -21,7 +21,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from rugbrain.collection_inventory import inventory  # noqa: E402
+from rugbrain.collection_inventory import inventory
 
 ALLOW = os.path.join(os.path.dirname(__file__), "..", "config", "collection_guard_allow.json")
 
@@ -29,7 +29,7 @@ ALLOW = os.path.join(os.path.dirname(__file__), "..", "config", "collection_guar
 def _rows():
     try:
         return inventory(os.getenv("RUG_BRAIN_REPO", "."))
-    except Exception as exc:  # noqa: BLE001 - live store absent in CI
+    except Exception as exc:
         pytest.skip(f"qdrant unreachable: {exc}")
 
 

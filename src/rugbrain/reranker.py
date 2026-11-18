@@ -47,6 +47,12 @@ RERANKER_TIMEOUT = float(os.getenv("RERANKER_TIMEOUT", "30"))
 # start + 20-doc batches with margin.
 RERANK_CALL_TIMEOUT = float(os.getenv("RERANK_CALL_TIMEOUT", "45"))
 
+# The local llama.cpp rerank lanes (:8003 / :8030) are started with an API key,
+# so a POST without an Authorization header returns 401 and the reranker fails
+# open to [] — the search silently returns unreranked results. Send the lane key
+# when one is configured.
+RERANKER_API_KEY = os.getenv("RERANKER_API_KEY", "").strip()
+
 # Named in __all__ so ruff keeps the re-export block (F401); these live in
 # sibling modules and are re-exported so every existing import path resolves.
 __all__ = [
@@ -143,7 +149,8 @@ async def rerank(
                 "top_n": top_k if not raw else len(documents),
             }
             t0 = time.monotonic()
-            resp = await client.post(rerank_endpoint(RERANKER_URL), json=payload)
+            headers = {"Authorization": f"Bearer {RERANKER_API_KEY}"} if RERANKER_API_KEY else {}
+            resp = await client.post(rerank_endpoint(RERANKER_URL), json=payload, headers=headers)
             t1 = time.monotonic()
 
             if resp.status_code != 200:

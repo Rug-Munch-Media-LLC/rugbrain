@@ -48,7 +48,6 @@ from rugbrain.ingest_sources.devdocs_specs_devtools import DEVTOOL_SITES
 from rugbrain.ingest_sources.devdocs_specs_languages import BLOG_SITES, LANGUAGE_SITES
 from rugbrain.ingest_sources.devdocs_specs_languages_extra import LANGUAGE_EXTRA_SITES
 from rugbrain.ingest_sources.devdocs_specs_oss_stack import OSS_STACK_SITES
-from rugbrain.ingest_sources.devdocs_specs_social import SOCIAL_SITES
 from rugbrain.ingest_sources.devdocs_specs_protocols import PROTOCOL_SITES
 from rugbrain.ingest_sources.devdocs_specs_social import SOCIAL_SITES
 

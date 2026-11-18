@@ -40,6 +40,8 @@ from typing import cast
 
 import httpx
 
+from rugbrain.json_types import JsonObject, JsonValue
+
 logger = logging.getLogger(__name__)
 
 API_BASE = "https://api.hyperliquid.xyz"

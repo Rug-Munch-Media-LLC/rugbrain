@@ -31,9 +31,9 @@ import os
 from dataclasses import dataclass
 from typing import Any
 
-from rugbrain.news_filter import is_noise_article
 from rugbrain.news_ingest_identity import EventResolver, gate_reason
 from rugbrain.news_ingest_points import article_text, build_points, chunk_point_id, chunk_text
+from rugbrain.newsflow.filter import is_noise_article
 
 log = logging.getLogger("news_ingest_pipeline")
 

@@ -28,7 +28,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from rugbrain.news_filter import classify_text
+from rugbrain.newsflow.filter import classify_text
 
 #: A representative's quality is the best member's score plus a corroboration
 #: bonus; the bonus saturates so a spam loop cannot dominate.

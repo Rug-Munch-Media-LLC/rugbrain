@@ -1,5 +1,12 @@
 # Model Services — Platform Usage Doctrine
 
+> ⚠️ **CORRECTED 2026-11-12 — dimensions and lanes in this file are historical.**
+> The corpus is **4096-d** (`Qwen3-Embedding-8B`), not 2560-d and not 4B.
+> `:8004` is DOWN; `:8003` is retired. Corpus rerank is hosted 8B first with the
+> local 0.6B head (`:8030`) as a degraded fallback only — that head is the
+> MEMORY lane (supermemory/graphiti, 1024-d) and is not corpus-valid.
+> Authoritative reference: **`docs/EMBEDDING-RERANKING-STACK.md`**.
+
 > The Qwen3 lineup is a **platform utility**, not an RAG-internal detail.
 > Any RugMunch component consumes it through ONE door: the Model Services
 > Gateway (`:8010`, `model_gateway.service` on Talos).
