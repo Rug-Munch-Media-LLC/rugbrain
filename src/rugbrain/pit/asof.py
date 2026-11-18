@@ -71,8 +71,11 @@ def asof_sql(
     where = ""
     if spec.known_at is not None:
         where = f"\n  WHERE _ingested_at <= {_timestamp(spec.known_at)}"
-    return (  # nosec B608 — column names pass _ident(), values pass _literal()
-        "WITH ranked AS (\n"  # noqa: S608 — _ident() cols, _literal() values, constant source
+    # nosec B608 — bandit attaches the directive to the flagged NODE, which for a
+    # multi-line concatenated literal is the literal itself, not the `return`
+    # above it. On the return line it suppressed nothing while reading as reviewed.
+    return (
+        "WITH ranked AS (\n"  # nosec B608  # noqa: S608
         f"  SELECT {entity} AS entity_key,\n"
         f"         {stamp} AS event_at,\n"
         f"         {selected},\n"
