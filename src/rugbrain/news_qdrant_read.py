@@ -27,7 +27,10 @@ def _request(url: str, body: dict[str, Any] | None) -> dict[str, Any]:
     req = urllib.request.Request(  # noqa: S310 — loopback URL from env
         url, data=data, headers={"Content-Type": "application/json"}
     )
-    with urllib.request.urlopen(req, timeout=180) as resp:  # noqa: S310 — loopback
+    # nosec B310 — the URL is a loopback Qdrant endpoint read from config, never
+    # user input. `# noqa` covers ruff's rule name; bandit needs its own marker
+    # on the same line, or it reports a Medium the security job blocks on.
+    with urllib.request.urlopen(req, timeout=180) as resp:  # nosec B310  # noqa: S310
         return json.load(resp)
 
 
