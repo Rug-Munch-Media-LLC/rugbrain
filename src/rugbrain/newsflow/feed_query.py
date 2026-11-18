@@ -16,7 +16,7 @@ import logging
 from datetime import UTC, datetime
 from typing import Any, Final
 
-from rugbrain.result_quality import dedupe_by_content, is_publishable_news
+from rugbrain.result_quality import dedupe_by_content, dedupe_by_event, is_publishable_news
 
 logger = logging.getLogger(__name__)
 
@@ -81,6 +81,9 @@ def select_feed_rows(
 
     The collections hold raw crawls as well as articles, so a generic query
     ranked page chrome (nav menus, cookie-consent CSS) above real content.
+    Collapsing is two-stage: exact-content first (cheap, keeps the score
+    order), then by ``event_id`` so the same story republished by another
+    source on another day returns once, with that source listed.
     """
     selected: list[dict[str, Any]] = []
     for row in rows:
@@ -96,7 +99,9 @@ def select_feed_rows(
         key=lambda r: str((r.get("metadata") or {}).get("_feed_date", "")),
         reverse=True,
     )
-    return dedupe_by_content(selected)[:limit]
+    # Event collapse BEFORE the limit: a limit applied first would spend the
+    # budget on copies and return fewer than `limit` distinct events.
+    return dedupe_by_event(dedupe_by_content(selected))[:limit]
 
 
 __all__ = ["DEFAULT_QUERY", "SOURCE_COLLECTIONS", "fetch_feed_rows", "select_feed_rows"]
