@@ -7,6 +7,7 @@ Uses respx to mock HTTP calls to the Qdrant REST API.
 import uuid
 from typing import Any
 
+import httpx
 import pytest
 import respx
 
@@ -175,7 +176,9 @@ async def test_search_uses_named_dense_vector_on_hybrid_collection() -> None:
 
     store = QdrantVectorStore(url="http://rmi-qdrant:6333")
     with respx.mock(base_url="http://rmi-qdrant:6333", assert_all_called=False) as respx_mock:
-        _mock_hybrid_collection(respx_mock, "threat_intel")
+        # a READ lane at 2560 is legitimate (retired widths still serve reads);
+        # only WRITES are rejected at that width, so pass dim explicitly.
+        _mock_hybrid_collection(respx_mock, "threat_intel", dim=2560)
         route = respx_mock.post("/collections/threat_intel/points/search").respond(
             200, json={"result": []}
         )
@@ -219,7 +222,15 @@ async def test_search_blocks_incompatible_collection_dimension() -> None:
 async def test_write_uses_configured_vector_names(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Writes must use the collection's actual dense and sparse names."""
+    """Writes must use the collection's actual dense and sparse names.
+
+    2026-11-19: this test used a 2560-d collection. That width is RETIRED —
+    write_guard rejects any slot whose size != CANONICAL_LANE_DIM (4096) with
+    reason=retired_vector_width, and create_policy.py states a preserved 2560
+    lane "serves reads" but must not receive writes. So the test was asserting a
+    write the policy forbids. Its subject is vector NAMES, which the canonical
+    width exercises identically. (Reads at 2560 elsewhere in this file are fine.)
+    """
     import rugbrain.qdrant_store as qdrant_store
     from rugbrain.qdrant_store import QdrantVectorStore
 
@@ -237,7 +248,7 @@ async def test_write_uses_configured_vector_names(
                 "result": {
                     "config": {
                         "params": {
-                            "vectors": {"document": {"size": 2560, "distance": "Cosine"}},
+                            "vectors": {"document": {"size": 4096, "distance": "Cosine"}},
                             "sparse_vectors": {"lexical": {}},
                         }
                     }
@@ -250,7 +261,7 @@ async def test_write_uses_configured_vector_names(
         ok = await store.insert(
             doc_id="custom-vector",
             collection="custom_named",
-            embedding=[0.1] * 2560,
+            embedding=[0.1] * 4096,
             content="custom vector names",
         )
 
@@ -352,8 +363,37 @@ async def test_insert_creates_collection_if_missing(monkeypatch: pytest.MonkeyPa
 
     store = QdrantVectorStore(url="http://rmi-qdrant:6333")
     with respx.mock(base_url="http://rmi-qdrant:6333", assert_all_called=False) as respx_mock:
-        _mock_collection(respx_mock, "new_coll", exists=False)
-        create_route = respx_mock.put("/collections/new_coll").respond(201, json={"result": True})
+        # 2026-11-19: exists=False answered 404 to EVERY GET, including the probe
+        # write_guard.slot_accepts issues AFTER _ensure_collection has created the
+        # collection. In production that GET returns 200 because the create just
+        # happened — the guard's own comment depends on exactly that
+        # ("_ensure_collection already established existence/compatibility").
+        # Model the real sequence: missing FIRST, then existing after the PUT.
+        state = {"created": False}
+
+        def _get(request):
+            if state["created"]:
+                body = {
+                    "result": {
+                        "config": {
+                            "params": {
+                                "vectors": {
+                                    "size": CANONICAL_CREATE_DIM,
+                                    "distance": "Cosine",
+                                }
+                            }
+                        }
+                    }
+                }
+                return httpx.Response(200, json=body)
+            return httpx.Response(404, json={"status": "not found"})
+
+        def _create(request):
+            state["created"] = True
+            return httpx.Response(201, json={"result": True})
+
+        respx_mock.get("/collections/new_coll").mock(side_effect=_get)
+        create_route = respx_mock.put("/collections/new_coll").mock(side_effect=_create)
         respx_mock.put("/collections/new_coll/points").respond(
             200, json={"result": {"status": "ok"}}
         )
@@ -456,15 +496,21 @@ async def test_get_qdrant_store_singleton() -> None:
     await s1.close()
 
 
-def _mock_hybrid_collection(respx_mock: Any, collection: str = "default") -> None:
-    """Mock collection existence check with a BM25 sparse config."""
+def _mock_hybrid_collection(respx_mock: Any, collection: str = "default", dim: int = 4096) -> None:
+    """Mock collection existence check with a BM25 sparse config.
+
+    2026-11-19: the dense slot was 2560 — a RETIRED width. write_guard rejects a
+    slot whose size != CANONICAL_LANE_DIM (4096) with reason=retired_vector_width,
+    so the insert these tests exercise was blocked by policy, not broken. Reads at
+    2560 elsewhere are legitimate; a WRITE at 2560 is not.
+    """
     respx_mock.get(f"/collections/{collection}").respond(
         200,
         json={
             "result": {
                 "config": {
                     "params": {
-                        "vectors": {"dense": {"size": 2560, "distance": "Cosine"}},
+                        "vectors": {"dense": {"size": dim, "distance": "Cosine"}},
                         "sparse_vectors": {"bm25": {}},
                     }
                 }
@@ -498,7 +544,7 @@ async def test_insert_includes_sparse_when_collection_supports(
         ok = await store.insert(
             doc_id="doc_hybrid",
             collection="hybrid_coll",
-            embedding=[0.1] * 2560,
+            embedding=[0.1] * 4096,
             content="solana honeypot rug",
         )
     assert ok is True
