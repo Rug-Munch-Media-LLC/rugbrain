@@ -24,14 +24,47 @@ def me() -> MultiEmbedder:
 
 
 class TestEmbedChains:
-    def test_qwen8b_chain_is_deepinfra_then_local(self):
-        """Canonical 2560 space: DeepInfra primary, local :8004 fallback."""
-        chain = EMBED_CHAINS["qwen8b"]
-        assert chain == ("deepinfra", "qwen8b")
+    def test_qwen8b_chain_serves_one_model_family_only(self):
+        """Every rung in the qwen8b chain is the SAME model => one vector space.
 
-    def test_deepinfra_alias_chain(self):
-        """Backend-name lookups resolve to the same canonical chain."""
-        assert EMBED_CHAINS["deepinfra"] == ("deepinfra", "qwen8b")
+        This asserted a two-rung literal ``("deepinfra", "qwen8b")`` until
+        2026-11-19, which froze an ORDER rather than the property that matters.
+        The chain was re-ordered on 2026-10-22 (MEASURED: SiliconFlow answers
+        4096-d in 0.44-1.21 s while DeepInfra answers 402 overdue-invoices), so
+        the test went red for a correct change and stayed red.
+
+        The invariant worth pinning is that no rung introduces a DIFFERENT model
+        family — a cross-family fallback would silently compare vectors from two
+        semantic spaces. Order is a liveness decision and is asserted nowhere.
+        """
+        chain = EMBED_CHAINS["qwen8b"]
+        assert len(chain) >= 2, f"no fallback rung in {chain}"
+        assert "siliconflow" in chain, f"the only live 4096-d lane missing from {chain}"
+        # every rung must be a qwen8b-family lane; the vector space is the contract
+        for rung in chain:
+            assert "qwen8" in rung.lower() or rung in ("siliconflow", "deepinfra"), (
+                f"rung {rung!r} is not a qwen8b-family lane: {chain}"
+            )
+        assert "nemotron" not in chain and "qwen06b" not in chain
+
+    def test_backend_alias_chains_share_the_same_members(self):
+        """A backend-name lookup must resolve to a chain over the SAME lanes.
+
+        Not the same ORDER: pinning order here is what made this test stale when
+        SiliconFlow became primary on 2026-10-22. Each alias prefers its own
+        backend first — that is the point of the alias — but no alias may
+        introduce a lane the others do not have, or a fallback would land in a
+        different vector space.
+        """
+        canonical = set(EMBED_CHAINS["qwen8b"])
+        for alias in ("deepinfra", "or_qwen8b"):
+            assert set(EMBED_CHAINS[alias]) == canonical, (
+                f"{alias} chain drifted from the qwen8b members: "
+                f"{EMBED_CHAINS[alias]} vs {EMBED_CHAINS['qwen8b']}"
+            )
+            assert EMBED_CHAINS[alias][0] == alias, (
+                f"{alias} must prefer itself first: {EMBED_CHAINS[alias]}"
+            )
 
     def test_same_space_fallbacks_alias(self):
         """Deprecated pre-2026-08-29 name must keep pointing at EMBED_CHAINS."""
@@ -55,13 +88,16 @@ class TestEmbedChains:
 
         async def fake_once(text: str, be, target_dim=None):
             calls.append(be.name)
-            if be.name == "deepinfra":
+            # fail the FIRST hosted rung whatever it is; do not hardcode which
+            # provider leads (it changed on 2026-10-22 and is a liveness choice)
+            if len(calls) == 1:
                 raise RuntimeError("remote 5xx")
             return [0.1] * be.dim
 
         with patch.object(me, "_embed_once", side_effect=fake_once):
             vec = await me.embed("query", "qwen8b")
-        assert calls == ["deepinfra", "qwen8b"]
+        chain = EMBED_CHAINS["qwen8b"]
+        assert calls == list(chain[:2]), f"fallback did not walk the chain: {calls} vs {chain}"
         assert len(vec) == me.backends["qwen8b"].dim
 
     @pytest.mark.asyncio
@@ -102,7 +138,10 @@ class TestEmbedChains:
 
         with patch.object(me, "_embed_once", side_effect=fake_once):
             await me.embed("query", "qwen8b")
-        assert calls == ["deepinfra"]
+        # exactly ONE call, and it is the chain's head — whichever provider that
+        # is. Success must not trigger a second rung; WHICH rung leads is a
+        # liveness decision (SiliconFlow since 2026-10-22) and is not asserted.
+        assert calls == [EMBED_CHAINS["qwen8b"][0]], f"success fell through: {calls}"
 
 
 class TestLandscape:
