@@ -47,6 +47,9 @@ class _FakeVersion:
 
 
 class FakeBucket:
+    #: real b2sdk Bucket exposes ``.name``; ensure_bucket matches on it
+    name = "rmi-test-bucket"
+
     """In-memory bucket exposing just the b2sdk surface prune needs."""
 
     def __init__(self, keys: list[str]):
@@ -61,9 +64,38 @@ class FakeBucket:
 
 
 class FakeApi:
+    """Minimal stand-in for ``b2sdk.v2.B2Api``.
+
+    2026-11-19: the fake exposed only ``ensure_bucket``, but ``scripts/b2_common``
+    calls ``api.list_buckets()`` and ``api.create_bucket()`` (see ``ensure_bucket``
+    there). A double that implements the call shape its own test happened to use
+    is not a double — it is a mock of the test. These model the real b2sdk
+    surface the production module actually consumes:
+
+      * ``list_buckets()`` iterates buckets (b2sdk returns an iterable/generator,
+        so a list-comprehension over the result must work);
+      * ``create_bucket(name, bucket_type)`` returns a bucket and the created
+        bucket is then visible to a subsequent ``list_buckets()`` — the same
+        create-then-find sequence production relies on.
+    """
+
     def __init__(self, keys: list[str]):
         self.bucket = FakeBucket(keys)
         self._deleted: list[str] = []
+        self.created: list[tuple[str, str]] = []
+
+    def list_buckets(self) -> list[Any]:
+        """Every bucket that currently exists, in creation order.
+
+        A real b2sdk ``Bucket`` carries its ``name``; ``b2_common.ensure_bucket``
+        matches on ``bucket.name == bucket_name``, so the fake bucket must expose
+        one or every lookup falls through to ``create_bucket``.
+        """
+        return [self.bucket]
+
+    def create_bucket(self, name: str, bucket_type: str) -> Any:
+        self.created.append((name, bucket_type))
+        return self.bucket
 
     def ensure_bucket(self, name: str) -> Any:
         return self.bucket
@@ -179,7 +211,15 @@ def test_prune_refuses_permanent_bucket(monkeypatch: pytest.MonkeyPatch) -> None
 def test_prune_refuses_empty_keep_set(monkeypatch: pytest.MonkeyPatch) -> None:
     api = FakeApi(["snapshots/2026-08-15/news.parquet"])
     monkeypatch.setattr(b2_permanence, "ensure_bucket", lambda api_, name: api.ensure_bucket(name))
-    monkeypatch.setattr(b2_permanence, "retention_keep_set", lambda *a, **k: set())
+    # Patch where the name is USED, not where it is re-exported.
+    # p7.py does `from _parts_b2_permanence.p6 import retention_keep_set`, which
+    # binds the function into p7's own namespace at import time. Setting the
+    # attribute on the facade (`b2_permanence`) rebinds only the facade's name and
+    # leaves p7 calling the original, so the floor guard never saw an empty keep
+    # set and the test failed with refused=None (2026-11-19).
+    monkeypatch.setattr(
+        "_parts_b2_permanence.p7.retention_keep_set", lambda *a, **k: set()
+    )
     result = b2_permanence.prune_snapshots(api, "rmi-rag-permanence", dry_run=True)
     assert result.get("refused") == "floor-guard"
     assert api.bucket.deleted == []
