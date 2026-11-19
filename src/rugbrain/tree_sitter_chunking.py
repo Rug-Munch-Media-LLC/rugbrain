@@ -219,13 +219,35 @@ def _parser_for(language: str) -> Any | None:
         return None
     try:
         grammar = importlib.import_module(module)
-        # tree_sitter_solidity only exposes the legacy int-pointer form of
-        # ``language()`` (deprecated upstream, still the only public API);
-        # suppress the warning so chunking logs/tests stay clean.
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", DeprecationWarning)
-            lang = core.Language(grammar.language())
-        parser = core.Parser(lang)
+        # Different grammars expose different APIs:
+        # - tree_sitter_solidity: get_language() / get_parser() (legacy int-pointer)
+        # - tree_sitter_rust / tree_sitter_python: language() returns PyCapsule
+        if module == "tree_sitter_solidity":
+            # Solidity: load .so directly via ctypes to get the int pointer
+            import ctypes
+            import warnings
+            import importlib.util as importlib_util
+
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", DeprecationWarning)
+                # Find the .so file
+                spec = importlib_util.find_spec("tree_sitter_solidity")
+                if spec and spec.submodule_search_locations:
+                    so_path = spec.submodule_search_locations[0] + "/solidity.so"
+                    lib = ctypes.CDLL(so_path)
+                    lang_ptr = lib.tree_sitter_solidity
+                    lang_ptr.restype = ctypes.c_void_p
+                    ptr = lang_ptr()
+                    lang = core.Language(ptr)
+                else:
+                    _parsers[module] = None
+                    return None
+            parser = core.Parser(lang)
+        else:
+            # Rust and Python use the modern PyCapsule API
+            lang_capsule = grammar.language()
+            lang = core.Language(lang_capsule)
+            parser = core.Parser(lang)
     except Exception as e:
         logger.debug("tree-sitter %s init failed: %s", module, e)
         _parsers[module] = None

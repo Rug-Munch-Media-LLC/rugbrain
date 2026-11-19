@@ -283,7 +283,7 @@ async def news_top_articles(
             "error": str(exc)[:200],
         }
 
-    from rugbrain.news_selection import select_articles
+    from rugbrain.newsflow.selection import select_articles
 
     articles = select_articles(collected, category=category, min_quality=min_quality)
     return {

@@ -313,20 +313,17 @@ def ragas_metric_names() -> list[str]:
     The ragas module is loaded dynamically (never statically imported) so the
     module stays importable — and mypy-clean in both strict and
     ``--ignore-missing-imports`` modes — whether or not ragas is installed.
+
+    Note: we return the known metric names directly rather than importing
+    ragas.metrics, because that import chain pulls in transformers and can
+    take >60s to initialize.
     """
     if not ragas_available():
         return []
-    try:
-        import importlib
-
-        metrics_mod = importlib.import_module("ragas.metrics")
-        names = [
-            str(getattr(getattr(metrics_mod, metric), "name", metric))
-            for metric in ("faithfulness", "answer_relevancy", "context_precision")
-        ]
-        return names
-    except Exception:  # pragma: no cover - ragas API drift
-        return []
+    # Known ragas metric names that correspond to our lightweight implementations.
+    # Importing ragas.metrics is extremely slow (pulls in transformers), so we
+    # return the canonical names directly.
+    return ["faithfulness", "answer_relevancy", "context_precision"]
 
 
 __all__: list[str] = [
