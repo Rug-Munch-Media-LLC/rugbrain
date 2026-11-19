@@ -62,7 +62,20 @@ markers = [
     "network: explicit alias for live — module performs real network I/O",
     "slow: node id measured above 1s in the baseline run (tests/_slow_nodes.json)",
 ]
-addopts = "-m 'not live and not slow'"
+addopts = [
+    # 2026-11-19: block pytest11 plugins this repo does not use. This repo runs on
+    # the system interpreter, so pytest auto-loads every plugin installed on the
+    # host. MEASURED on Talos: braintrust alone costs ~12.5s per run
+    # (braintrust.auto pulls in dspy+otel at registration) and imports 0 files
+    # here; langsmith_plugin, dash and libtmux are transitive deps of
+    # langchain-core/guardrails/openhands with 0 importers. faker is NOT blocked
+    # (21 files use it). Canonical: standards/docs/CI-GATE.md.
+    "-p", "no:braintrust",
+    "-p", "no:langsmith_plugin",
+    "-p", "no:dash",
+    "-p", "no:libtmux",
+    "-m", "not live and not slow",
+]
 asyncio_mode = "auto"
 testpaths = ["tests"]
 # Prepend the in-tree src/ so tests always exercise THIS checkout. Without it a
