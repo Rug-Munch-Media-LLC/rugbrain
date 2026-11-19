@@ -68,17 +68,27 @@ _KEYS: dict[str, str] = {}
 
 
 def _key(provider: str) -> str:
-    """Credential for a provider: env first, then the spooled key file."""
+    """Credential for a provider: the FILE first, then the env.
+
+    FILE-FIRST is the fleet rule (see ``embedder_providers/hosted.py``) and this
+    module was the one place still resolving env-first. That divergence is a real
+    bug, not a style difference: on 2026-10-25 a stale export made every embed lane
+    report the provider dead while the file key authenticated fine, and commit
+    3e42943 fixed the EMBED path for it. The rerank path kept the old precedence,
+    so a stale env var could silently shadow a working rerank credential — and the
+    parity test caught it only because it asserted the OLD order in one half and
+    tripped over the moved helper in the other.
+    """
     if provider in _KEYS:
         return _KEYS[provider]
     _, _, env_name, key_file = _PROVIDERS[provider]
-    value = os.getenv(env_name, "").strip()
+    try:
+        with open(key_file, encoding="utf-8") as handle:
+            value = handle.read().strip()
+    except OSError:
+        value = ""
     if not value:
-        try:
-            with open(key_file, encoding="utf-8") as handle:
-                value = handle.read().strip()
-        except OSError:
-            value = ""
+        value = os.getenv(env_name, "").strip()
     _KEYS[provider] = value
     return value
 
