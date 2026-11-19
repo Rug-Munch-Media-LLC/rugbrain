@@ -31,7 +31,7 @@ def test_manifest_is_not_empty_and_ids_are_unique() -> None:
 def test_every_entry_declares_provenance() -> None:
     for entry in ENTRIES:
         assert entry.publisher and entry.license and entry.retrieved_on
-        assert entry.doc_type in {"bot_docs", "launchpad_docs", "whitepaper"}
+        assert entry.doc_type in {"bot_docs", "launchpad_docs", "whitepaper", "chain_docs"}
         assert entry.url.startswith("https://")
         assert entry.max_pages >= 1
 
@@ -98,4 +98,4 @@ def test_sitemap_urls_are_capped_and_skip_indexes() -> None:
 def test_source_declares_the_4096_collection() -> None:
     source = BotLaunchpadDocsSource()
     assert source.name == SOURCE_NAME
-    assert source.default_collection == "research_v2"
+    assert source.default_collection == "research_v2_8b"
