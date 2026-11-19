@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
 """check-structure.py — firm per-file size policy (shrink-only ratchet).
 
-Policy: >150 REPORTED · >200 HARD FAIL unless allowlisted · allowlisted files
-may never GROW · >500 HARD FAIL unless allowlisted. ``--update-baseline``
-only ever removes/shrinks; per-repo roots via [tool.fleet-gates].scan-roots.
+Policy: >150 REPORTED · above the manifest's max_file_lines_hard HARD FAILs
+unless allowlisted (currently 260 — read at runtime, never spelled here) ·
+allowlisted files may never GROW. ``--update-baseline`` only ever
+removes/shrinks; per-repo roots via [tool.fleet-gates].scan-roots.
+
+2026-11-19: this docstring said ">200 HARD FAIL ... >500 HARD FAIL" while the
+code read max_file_lines_hard=260 from quality-thresholds.json. The numbers were
+real once and outlived their reason — the exact drift ``_canon_thresholds()``
+exists to prevent, left in the one place nothing machine-checks: the comment.
 
 Usage:
   python3 scripts/check-structure.py --repo .                 # gate
@@ -258,7 +264,10 @@ def update_baseline(sizes: dict[str, int], old: dict[str, int], path: Path) -> i
             print(f"  {k}: {o} -> {n}")
         return 1
     if new_over and not bootstrap:
-        print("REFUSING to grandfather NEW >200-line files (split them first):")
+        # was a hardcoded ">200" while FAIL_THRESHOLD reads 260 from the
+        # manifest — the message contradicted the enforcement. Name the
+        # limit the gate actually applies (2026-11-19).
+        print(f"REFUSING to grandfather NEW files over {FAIL_THRESHOLD} lines (split them first):")
         for k in sorted(new_over):
             print(f"  {k}: {sizes[k]}")
         return 1

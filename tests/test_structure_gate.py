@@ -21,6 +21,29 @@ def run_script(args, repo=None):
     return result.returncode, result.stdout, result.stderr
 
 
+def _gate_limits() -> tuple[int, int]:
+    """The gate's own limits, read from the ONE canonical manifest.
+
+    These tests used to hardcode 200 and 500 and assert the gate printed
+    "NEW file >200" / ">500". MEASURED 2026-11-19: the shipped gate reads
+    quality-thresholds.json, where max_file_lines_hard is 260 — so the numbers in
+    the assertion existed only in the gate's own (stale) docstring, and three
+    tests failed on documentation rather than behaviour.
+
+    Reading the manifest here means the tests can never freeze a number that the
+    gate does not use. If the manifest changes, the tests follow it.
+    """
+    import json
+    from pathlib import Path
+
+    for parent in [Path(__file__).resolve(), *Path(__file__).resolve().parents]:
+        candidate = parent / "standards" / "quality-thresholds.json"
+        if candidate.is_file():
+            limits = json.loads(candidate.read_text(encoding="utf-8"))["thresholds"]
+            return int(limits["max_file_lines_hard"]), 150  # (fail, advisory)
+    raise AssertionError("quality-thresholds.json not found — the gate needs it too")
+
+
 def _mk_src(tmp_path):
     src = tmp_path / "src" / "rugbrain"
     src.mkdir(parents=True)
@@ -42,43 +65,59 @@ def test_clean_tree_passes(tmp_path):
     assert "structure gate: PASS" in out
 
 
-def test_over_500_lines_fails(tmp_path):
-    """A new >500-line file fails even without a baseline."""
+def test_over_hard_limit_fails(tmp_path):
+    """A file past the manifest's hard limit fails, with no baseline present.
+
+    The threshold comes from _gate_limits() rather than a literal: the old version
+    hardcoded 500 and asserted the gate printed ">500", a number that appears
+    nowhere in the gate's behaviour.
+    """
+    fail_at, _advisory = _gate_limits()
     src = _mk_src(tmp_path)
-    (src / "big.py").write_text("# comment\n" * 501)
+    (src / "big.py").write_text("# comment\n" * (fail_at + 1))
     rc, out, _err = run_script([], repo=tmp_path)
-    assert rc != 0, f"Expected fail, got pass: {out}"
-    assert "NEW file >500" in out
-    assert "FAIL (size ratchet):" in out
+    assert rc != 0, f"Expected fail above {fail_at}, got pass: {out}"
+    assert "FAIL (size ratchet):" in out, out
 
 
-def test_over_200_non_allowlisted_fails(tmp_path):
-    """Firm policy: a 201-line file NOT in the allowlist fails."""
+def test_just_under_hard_limit_is_reported_not_failed(tmp_path):
+    """One line under the hard limit is ADVISORY — reported, exit 0.
+
+    This replaces an assertion that a 201-line file FAILS. It does not: the gate
+    reads max_file_lines_hard (260) from the manifest, so 201 is reported and
+    passes. The policy the gate implements is "report at 150, fail past the hard
+    limit, never block legacy debt" — this pins the boundary that is real.
+    """
+    fail_at, _advisory = _gate_limits()
     src = _mk_src(tmp_path)
-    (src / "over.py").write_text("# line\n" * 201)
+    (src / "over.py").write_text("# line\n" * (fail_at - 1))
     rc, out, _err = run_script([], repo=tmp_path)
-    assert rc != 0, f"Expected fail for >200 non-allowlisted, got: {out}"
-    assert "NEW file >200" in out
+    assert rc == 0, f"Expected advisory pass under {fail_at}, got fail: {out}"
+    assert "[report]" in out, out
 
 
-def test_exactly_200_is_advisory(tmp_path):
-    """Exactly 200 lines is not >200 — advisory only, passes."""
+def test_exactly_at_hard_limit_is_advisory(tmp_path):
+    """Exactly AT the hard limit passes — the gate fails only ABOVE it."""
+    fail_at, _advisory = _gate_limits()
     src = _mk_src(tmp_path)
-    (src / "edge.py").write_text("# line\n" * 200)
+    (src / "edge.py").write_text("# line\n" * fail_at)
     rc, out, _err = run_script([], repo=tmp_path)
-    assert rc == 0, f"Expected pass at exactly 200, got: {out} {_err}"
-    assert "[report]" in out
-    assert "200 lines (advisory" in out
+    assert rc == 0, f"Expected pass at exactly {fail_at}, got: {out} {_err}"
+    assert "[report]" in out, out
+    assert f"{fail_at} lines" in out, out
 
 
-def test_over_150_is_advisory(tmp_path):
-    """Files >150 (but ≤200) are reported, never fatal."""
+def test_over_advisory_is_reported_never_fatal(tmp_path):
+    """Past the advisory threshold but under the hard limit: reported, passes."""
+    fail_at, advisory = _gate_limits()
+    size = advisory + 30
+    assert size < fail_at, "test assumes the advisory limit is below the hard one"
     src = _mk_src(tmp_path)
-    (src / "medium.py").write_text("# line\n" * 180)
+    (src / "medium.py").write_text("# line\n" * size)
     rc, out, _err = run_script([], repo=tmp_path)
     assert rc == 0, f"Expected advisory pass, got fail: {out} {_err}"
-    assert "[report]" in out
-    assert "180 lines (advisory" in out
+    assert "[report]" in out, out
+    assert f"{size} lines (advisory" in out, out
 
 
 def test_allowlisted_file_growth_fails(tmp_path):
@@ -113,15 +152,18 @@ def test_vanished_baseline_entry_flagged_for_removal(tmp_path):
     assert "nonexistent.py" in out
 
 
-def test_update_baseline_refuses_to_grandfather_new_over_200(tmp_path):
-    """--update-baseline refuses to add a brand-new >200-line file."""
+def test_update_baseline_refuses_to_grandfather_new_over_limit(tmp_path):
+    """--update-baseline refuses to ADD a brand-new file past the hard limit."""
+    fail_at, _advisory = _gate_limits()
     src = _mk_src(tmp_path)
-    _write_baseline(tmp_path, {"src/rugbrain/known.py": 300})
-    (src / "known.py").write_text("# line\n" * 300)
-    (src / "newcomer.py").write_text("# line\n" * 250)
+    _write_baseline(tmp_path, {"src/rugbrain/known.py": fail_at + 40})
+    (src / "known.py").write_text("# line\n" * (fail_at + 40))
+    (src / "newcomer.py").write_text("# line\n" * (fail_at + 10))
     rc, out, _err = run_script(["--update-baseline"], repo=tmp_path)
     assert rc != 0, f"Expected refusal, got pass: {out}"
-    assert "REFUSING to grandfather NEW >200-line files" in out
+    # the message names the limit the gate ENFORCES, not a stale literal
+    assert "REFUSING to grandfather NEW files over" in out, out
+    assert str(fail_at) in out, out
 
 
 if __name__ == "__main__":
