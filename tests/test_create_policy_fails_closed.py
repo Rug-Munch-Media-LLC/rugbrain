@@ -78,6 +78,22 @@ class _StubClient:
         self.created.append((name, int((json or {}).get("vectors", {}).get("size", -1))))
         return _Response(201, {"result": True})
 
+    async def post(self, path: str, json: dict | None = None) -> _Response:
+        """REST double for the search/scroll verbs.
+
+        ``require_qdrant_http_client`` bounds the client by TYPE: it asserts that
+        get/put/post are all callable, because the write path speaks Qdrant's REST
+        API and a ``qdrant_client.AsyncQdrantClient`` has ``post`` but no ``put``.
+        The check is a boundary, not a record of what one test happens to call, so
+        a stub must satisfy the whole surface even when the code under test only
+        issues a PUT.
+
+        Without this the 11 create-policy tests failed with
+        ``got=_StubClient missing=['post']`` -- the tests were correct and the
+        double was incomplete (2026-11-19).
+        """
+        return _Response(200, {"result": {"points": []}})
+
 
 @pytest.fixture(autouse=True)
 def _clear_cache() -> None:
