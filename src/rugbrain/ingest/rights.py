@@ -110,6 +110,17 @@ DECLARATIONS: dict[str, StorageRight] = {
     "ChainalysisInsightsSource": P,   # commercial ToS
     "OpenSanctionsSource": P,      # CC-BY-NC: non-commercial only
     "MarketHealthSource": P,       # CoinGecko ToS: derived facts only
+    # -- excerpt_cite: public API market data, no explicit redistribution ----
+    # Added 2026-11-19: these three sources were registered in the ingest
+    # registry but never given a storage right, so require_right() raised
+    # UndeclaredRight and the governance check failed. The tier reflects what
+    # each actually writes, verified by reading its write path:
+    #   DextoolsSource   -> market_data collection, vendor API facts
+    #   GmgnSource       -> market_data collection, vendor API facts
+    #   EntityLabelsSource -> wallet_profiles, our own registry projection
+    "DextoolsSource": E,           # vendor market API: facts, no redistribution
+    "GmgnSource": E,               # vendor market API: facts, no redistribution
+    "EntityLabelsSource": F,       # our own projection, internal full text
     # -- reject: do not fetch --------------------------------------------
 }
 

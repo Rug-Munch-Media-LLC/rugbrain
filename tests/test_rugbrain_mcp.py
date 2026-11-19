@@ -47,7 +47,7 @@ async def test_rugbrain_market_brief_stubbed():
             {
                 "content": "Bitcoin price surges",
                 "score": 0.95,
-                "_source_collections": ["news_v2"],
+                "_source_collections": ["news_v2_8b"],
             },
             {
                 "content": "Ethereum gas fees drop",
@@ -81,8 +81,11 @@ async def test_rugbrain_market_brief_stubbed():
             assert "collection" in item
             assert "score" in item
             # The collection should be one of the three we searched
-            assert item["collection"] in ["news_v2", "social_intel", "education"]
-        # Check that the query and limit are echoed back
+            assert item["collection"] in [
+                "news_v2_8b",
+                "social_intel_8b",
+                "education_8b",
+            ]  # Check that the query and limit are echoed back
         assert data["query"] == "crypto"
         assert data["limit"] == 2
 
@@ -100,7 +103,7 @@ async def test_rugbrain_sentiment_stubbed():
             {
                 "content": "Positive sentiment around BTC",
                 "score": 0.92,
-                "_source_collections": ["social_intel"],
+                "_source_collections": ["social_intel_8b"],
             }
         ],
         "query": "BTC",
@@ -124,7 +127,7 @@ async def test_rugbrain_sentiment_stubbed():
         assert "content" in item
         assert "collection" in item
         assert "score" in item
-        assert item["collection"] in ["social_intel", "news_v2"]
+        assert item["collection"] in ["social_intel_8b", "news_v2_8b"]
         assert data["query"] == "BTC"
         assert data["limit"] == 1
 
@@ -134,7 +137,7 @@ async def test_rugbrain_sentiment_stubbed():
         post = mock_client.return_value.__aenter__.return_value.post
         assert post.call_count == 1
         sent = post.call_args.kwargs["json"]
-        assert sent["collections"] == ["social_intel", "news_v2"]
+        assert sent["collections"] == ["social_intel_8b", "news_v2_8b"]
         assert sent["rerank"] is True
 
 
@@ -172,7 +175,7 @@ async def test_rugbrain_scam_radar_stubbed():
         assert "collection" in item
         assert "score" in item
         assert "addresses" in item
-        assert item["collection"] in ["scam_patterns_8b", "scam_intel_v2", "threat_intel_v2"]
+        assert item["collection"] in ["scam_patterns_8b", "scam_intel_v2_8b", "threat_intel_v2_8b"]
         # Check that the address was extracted
         assert isinstance(item["addresses"], list)
         assert len(item["addresses"]) == 1
@@ -187,13 +190,14 @@ async def test_rugbrain_scam_radar_stubbed():
 @pytest.mark.anyio
 async def test_rugbrain_market_brief_empty_result():
     """Test rugbrain_market_brief when a collection returns zero results."""
+
     # First collection returns results, second returns empty, third returns results
     def mock_post(*args, **kwargs):
         mock_resp = MagicMock()
         mock_resp.raise_for_status.return_value = None
         data = kwargs.get("json", {})
         collections = data.get("collections", [])
-        if collections == ["news_v2"]:
+        if collections == ["news_v2_8b"]:
             mock_resp.json.return_value = {
                 "results": [{"content": "news item", "score": 0.8}],
                 "query": data.get("query", ""),
@@ -201,7 +205,7 @@ async def test_rugbrain_market_brief_empty_result():
                 "total": 1,
                 "reranker_applied": data.get("rerank", False),
             }
-        elif collections == ["social_intel"]:
+        elif collections == ["social_intel_8b"]:
             mock_resp.json.return_value = {
                 "results": [],
                 "query": data.get("query", ""),
@@ -209,7 +213,7 @@ async def test_rugbrain_market_brief_empty_result():
                 "total": 0,
                 "reranker_applied": data.get("rerank", False),
             }
-        elif collections == ["education"]:
+        elif collections == ["education_8b"]:
             mock_resp.json.return_value = {
                 "results": [{"content": "education item", "score": 0.7}],
                 "query": data.get("query", ""),
@@ -237,9 +241,9 @@ async def test_rugbrain_market_brief_empty_result():
         assert len(data["brief"]) == 2  # Only two collections had results
         # Check that the empty collection (social_intel) is not present in the results
         collections_in_result = {item["collection"] for item in data["brief"]}
-        assert "social_intel" not in collections_in_result
-        assert "news_v2" in collections_in_result
-        assert "education" in collections_in_result
+        assert "social_intel_8b" not in collections_in_result
+        assert "news_v2_8b" in collections_in_result
+        assert "education_8b" in collections_in_result
         # Scores should be present
         for item in data["brief"]:
             assert "score" in item
