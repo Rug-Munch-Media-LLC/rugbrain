@@ -65,21 +65,21 @@ CONFIG: dict[str, ChunkSettings] = load_chunking_config()
 def chunk_settings(collection: str | None) -> ChunkSettings:
     """Settings for *collection*; unknown collections are a hard error."""
     key = (collection or "default").strip() or "default"
-    if key in CONFIG:
+    try:
         return CONFIG[key]
-    # The loader REQUIRES a "default" entry, with the comment "needed for unknown
-    # collections" - but this accessor raised instead of using it. Every caller that
-    # named a collection without an explicit entry (a new ingest source, a test
-    # fixture, an ad-hoc collection) crashed, and the loader's own invariant was
-    # dead code. Measured 2026-11-20: tests/test_ingestion_quality.py failed with
-    # "collection 'c' has no chunking entry" for a synthetic fixture.
-    #
-    # Falling back is what the manifest already documents. An entry that is BADLY
-    # formed is still fatal at load time, so this does not weaken validation - it
-    # only stops a MISSING entry being an error when a default exists for it.
-    default = CONFIG.get("default")
-    if default is not None:
-        return default
-    raise ChunkingConfigError(
-        f"collection {key!r} has no chunking entry and no 'default' in {CONFIG_PATH.name}"
-    )
+    except KeyError:
+        # HARD ERROR, deliberately. Two tests pin it
+        # (test_unknown_collection_fails_loudly and the ingest-path equivalent)
+        # because a collection with no chunking entry is a CONFIGURATION defect:
+        # silently chunking a new corpus with the `default` strategy would go
+        # unnoticed.
+        #
+        # An earlier attempt made this fall back to "default" on the strength of the
+        # loader's comment ("needed for unknown collections"). That comment is about
+        # the MANIFEST needing a default entry so the mapping is never empty - not
+        # about the accessor tolerating unknown names. The fallback broke two tests
+        # that exist to catch exactly that, so it was reverted and the fixture that
+        # hit it now uses a real collection. 2026-11-20.
+        raise ChunkingConfigError(
+            f"collection {key!r} has no chunking entry; add it to {CONFIG_PATH.name}"
+        ) from None
