@@ -87,7 +87,14 @@ def test_source_authority_unknown_low() -> None:
 
 
 def _doc(content: str, url: str = "https://x/1", source: str = "s") -> CrawlDocument:
-    return doc_from_article(title="T", content=content, url=url, source=source, collection="c")
+    # A REAL collection, not the invented "c": chunk_settings() treats an unknown
+    # collection as a hard configuration error on purpose (two tests in
+    # tests/test_chunking.py pin that), so a fixture name that has no chunking entry
+    # fails the ingest loop for a reason that has nothing to do with what this file
+    # is testing. 2026-11-20.
+    return doc_from_article(
+        title="T", content=content, url=url, source=source, collection="news"
+    )
 
 
 def test_tag_documents_metadata_and_dedup() -> None:
