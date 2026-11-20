@@ -29,9 +29,16 @@ from pathlib import Path
 import pytest
 
 from rugbrain.qwen_embedders import (
+
     OpenRouterEmbedder,
     Qwen3Embedder,
 )
+
+# 2026-11-20: this module can reach a network (it imports a network client and
+# neither mocks the transport nor uses an in-process ASGI/WSGI one). `live` is in
+# the repo's addopts exclusion, so it does not run in the default local selection —
+# which is the point. Marked in ONE place, at module level.
+pytestmark = pytest.mark.live
 
 # ── Tier identity contracts ─────────────────────────────────────────────────
 

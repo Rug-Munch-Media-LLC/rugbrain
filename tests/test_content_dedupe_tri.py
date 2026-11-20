@@ -29,6 +29,13 @@ from rugbrain.content_dedupe_layers import (
 )
 from rugbrain.content_history import SeenLedger
 
+# 2026-11-20: this module can reach a network (it imports a network client and
+# neither mocks the transport nor uses an in-process ASGI/WSGI one). `live` is in
+# the repo's addopts exclusion, so it does not run in the default local selection —
+# which is the point: a test that needs the outside world must not make a developer
+# run depend on it. Marked in ONE place, at module level.
+pytestmark = pytest.mark.live
+
 FIXTURE = Path(__file__).parent / "fixtures" / "content" / "value_fixtures.json"
 ITEMS = json.loads(FIXTURE.read_text())["items"]
 BY_ID = {item["id"]: item for item in ITEMS}

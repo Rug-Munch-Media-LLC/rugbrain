@@ -25,6 +25,13 @@ import time
 import aiohttp
 import pytest
 
+# 2026-11-20: this module can reach a network (it imports a network client and
+# neither mocks the transport nor uses an in-process ASGI/WSGI one). `live` is in
+# the repo's addopts exclusion, so it does not run in the default local selection —
+# which is the point: a test that needs the outside world must not make a developer
+# run depend on it. Marked in ONE place, at module level.
+pytestmark = pytest.mark.live
+
 pytestmark = [
     pytest.mark.integration,
     pytest.mark.skipif(
