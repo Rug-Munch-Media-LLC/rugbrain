@@ -281,6 +281,13 @@ EMBED_DIM = int(os.getenv("QWEN_EMBED_DIMS") or os.getenv("RAG_EMBED_DIM") or "2
 INJECTED_VECTOR_SCHEMA = """
 from qdrant_client.models import VectorParams
 
+# 2026-11-20: this module can reach a network (it imports a network client and
+# neither mocks the transport nor uses an in-process ASGI/WSGI one). `live` is in
+# the repo's addopts exclusion, so it does not run in the default local selection —
+# which is the point: a test that needs the outside world must not make a developer
+# run depend on it. Marked in ONE place, at module level.
+pytestmark = pytest.mark.live
+
 DENSE_VECTOR = {"size": 2560, "distance": "Cosine"}
 params = VectorParams(size=2560, distance=Distance.COSINE)
 """

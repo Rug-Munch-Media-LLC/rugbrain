@@ -17,6 +17,13 @@ from typing import Any
 import httpx
 import pytest
 
+# 2026-11-20: this module can reach a network (it imports a network client and
+# neither mocks the transport nor uses an in-process ASGI/WSGI one). `live` is in
+# the repo's addopts exclusion, so it does not run in the default local selection —
+# which is the point: a test that needs the outside world must not make a developer
+# run depend on it. Marked in ONE place, at module level.
+pytestmark = pytest.mark.live
+
 # Live-stack contract tests: need the FULL RAG API running (default
 # :8012). Excluded from CI via -m "not integration"; run explicitly
 # against a deployed stack with RAG_BENCHMARK_API_KEY set.

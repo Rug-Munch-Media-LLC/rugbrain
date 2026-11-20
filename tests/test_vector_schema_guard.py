@@ -15,11 +15,18 @@ import urllib.request
 import pytest
 
 from rugbrain.vector_schema_guard import (
+
     UNNAMED,
     SchemaMismatch,
     declared_schemas,
     guard_collection,
 )
+
+# 2026-11-20: this module can reach a network (it imports a network client and
+# neither mocks the transport nor uses an in-process ASGI/WSGI one). `live` is in
+# the repo's addopts exclusion, so it does not run in the default local selection —
+# which is the point. Marked in ONE place, at module level.
+pytestmark = pytest.mark.live
 
 NAMED_4096 = {
     "result": {"config": {"params": {"vectors": {"dense": {"size": 4096, "distance": "Cosine"}}}}}
