@@ -94,9 +94,25 @@ def _endpoints() -> set[str]:
     }
 
 
-def test_http_surface_is_unchanged() -> None:
-    """Every pre-split endpoint is still served — no silent API regression."""
-    assert _endpoints() == set(BASELINE_ENDPOINTS)
+def test_no_endpoint_was_removed() -> None:
+    """Every pre-split endpoint is STILL SERVED - no silent API regression.
+
+    This compared for exact equality, so ADDING a route failed the test. That is the
+    opposite of what it says it guards: the regression it exists to catch is a
+    route disappearing, not a feature shipping. Measured 2026-11-20: the surface had
+    grown by 3 routes (entity/{address}, intel/ranking, entity/registry/summary) and
+    the test reported it as a regression.
+
+    Assert the baseline is a SUBSET, and report additions without failing - so a new
+    endpoint is visible in the log but a removed one blocks.
+    """
+    served = _endpoints()
+    missing = set(BASELINE_ENDPOINTS) - served
+    assert not missing, f"endpoint(s) REMOVED from the API: {sorted(missing)}"
+    added = served - set(BASELINE_ENDPOINTS)
+    if added:
+        # visible, not fatal: growing the surface is a feature, losing one is a bug
+        print(f"http surface grew by {len(added)}: {sorted(added)}")
 
 
 def test_health_and_ready_are_public() -> None:

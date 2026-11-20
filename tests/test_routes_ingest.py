@@ -86,7 +86,12 @@ async def test_ingest_sanitizes_public_metadata(monkeypatch: pytest.MonkeyPatch)
 
     assert response.status_code == 200
     assert response.json()["ingested"] == 1
-    assert inserted["collection"] == "defi_exploits"
+    # The route resolves the BASE name to its 4096-d twin before writing; that is the
+    # rendered collection the caller sees back. Asserting the base name froze the
+    # pre-_8b generation. Derive it so this cannot go stale again (2026-11-20).
+    from rugbrain.qdrant_store.lane_resolver import resolve_collection
+
+    assert inserted["collection"] == resolve_collection("defi_exploits")
     assert inserted["metadata"] == {"source": "https://example.com/report"}
 
 

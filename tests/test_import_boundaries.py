@@ -2,6 +2,7 @@
 """Test for import-linter gate."""
 
 import logging
+import os
 import shutil
 import subprocess
 import sys
@@ -23,12 +24,25 @@ def test_import_linter_available_and_passes():
     # Try to run lint-imports
     try:
         # nosec: B603
+        # PYTHONPATH MUST include src/. The package is a src-layout package, so
+        # lint-imports (a subprocess with a clean env) cannot import `rugbrain` and
+        # reports "Could not find package 'rugbrain' in your Python path" - which
+        # then fails the test as if the LAYERING were violated. Measured 2026-11-20:
+        # that message was the entire failure; no contract was ever evaluated.
+        repo_root = Path(__file__).resolve().parents[1]
+        env = {
+            **os.environ,
+            "PYTHONPATH": os.pathsep.join(
+                [str(repo_root / "src"), os.environ.get("PYTHONPATH", "")]
+            ).rstrip(os.pathsep),
+        }
         result = subprocess.run(  # noqa: S603
             [lint_imports_path, "--config", ".importlinter"],
             capture_output=True,
             text=True,
             timeout=120,
-            cwd=str(Path(__file__).resolve().parents[1]),
+            cwd=str(repo_root),
+            env=env,
         )
     except FileNotFoundError:
         logging.getLogger(__name__).debug("lint-imports vanished mid-run")
