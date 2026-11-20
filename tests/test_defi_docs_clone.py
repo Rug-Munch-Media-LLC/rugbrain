@@ -5,6 +5,7 @@ every good clone and then ``rm -rf``'d it — all 5 protocols were recorded as
 "no docs repo clonable". These tests use real local git repos; no mocks.
 """
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -23,8 +24,23 @@ def _source(tmp_path: Path) -> Path:
     (src / "concepts" ).mkdir()
     (src / "concepts" / "pools.md").write_text("# Pools\n\nfee tier and tick spacing\n")
     subprocess.run(["git", "-C", str(src), "add", "-A"], check=True)
-    subprocess.run(["git", "-C", str(src), "-c", "user.email=t@t", "-c", "user.name=t",
-                    "commit", "-qm", "init"], check=True)
+    # NEUTRALISE THE HOOK PATH. A `git commit` inside a throwaway repo still fires
+    # the host's lefthook pre-commit gate (25 hooks) because git finds it via the
+    # configured core.hooksPath, not via this repo. The commit then fails on
+    # lefthook's exit, and the test reports a clone defect that does not exist.
+    # Measured 2026-11-20: Captured stderr showed the lefthook banner, not git.
+    nohook = {
+        **os.environ,
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": "core.hooksPath",
+        "GIT_CONFIG_VALUE_0": "/dev/null",
+    }
+    subprocess.run(
+        ["git", "-C", str(src), "-c", "user.email=t@t", "-c", "user.name=t",
+         "commit", "-qm", "init"],
+        check=True,
+        env=nohook,
+    )
     return src
 
 

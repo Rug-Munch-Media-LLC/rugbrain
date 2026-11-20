@@ -173,7 +173,16 @@ class _FakeStore:
                     "similarity": 0.4,
                     "content": "exploit drained",
                     "source": "x.com/peckshield",
-                    "metadata": {"category": "x_social", "tweet_id": "1", "url": "u"},
+                    # `ts` is load-bearing: content_story documents it as feeding
+                    # the recency gate, and recent_stories DROPS undated rows. Without
+                    # it this fixture produced an empty pool and the test blamed the
+                    # code (2026-11-20).
+                    "metadata": {
+                        "category": "x_social",
+                        "tweet_id": "1",
+                        "url": "u",
+                        "ts": "2026-11-19T10:00:00+00:00",
+                    },
                 }
             ]
         return [
@@ -182,7 +191,11 @@ class _FakeStore:
                 "similarity": 0.5,
                 "content": "news story",
                 "source": "site",
-                "metadata": {"category": "news", "url": "n"},
+                "metadata": {
+                    "category": "news",
+                    "url": "n",
+                    "ts": "2026-11-19T09:00:00+00:00",
+                },
             }
         ]
 

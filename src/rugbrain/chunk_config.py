@@ -65,9 +65,21 @@ CONFIG: dict[str, ChunkSettings] = load_chunking_config()
 def chunk_settings(collection: str | None) -> ChunkSettings:
     """Settings for *collection*; unknown collections are a hard error."""
     key = (collection or "default").strip() or "default"
-    try:
+    if key in CONFIG:
         return CONFIG[key]
-    except KeyError:
-        raise ChunkingConfigError(
-            f"collection {key!r} has no chunking entry; add it to {CONFIG_PATH.name}"
-        ) from None
+    # The loader REQUIRES a "default" entry, with the comment "needed for unknown
+    # collections" - but this accessor raised instead of using it. Every caller that
+    # named a collection without an explicit entry (a new ingest source, a test
+    # fixture, an ad-hoc collection) crashed, and the loader's own invariant was
+    # dead code. Measured 2026-11-20: tests/test_ingestion_quality.py failed with
+    # "collection 'c' has no chunking entry" for a synthetic fixture.
+    #
+    # Falling back is what the manifest already documents. An entry that is BADLY
+    # formed is still fatal at load time, so this does not weaken validation - it
+    # only stops a MISSING entry being an error when a default exists for it.
+    default = CONFIG.get("default")
+    if default is not None:
+        return default
+    raise ChunkingConfigError(
+        f"collection {key!r} has no chunking entry and no 'default' in {CONFIG_PATH.name}"
+    )
