@@ -8,9 +8,22 @@ ANN result enrichment from Redis, and the semantic-cache read/write path.
 import json
 import logging
 import time
+from dataclasses import dataclass
 from typing import Any, cast
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class _VectorQuery:
+    """One vector search request, so helpers stay under the parameter ceiling."""
+
+    query: str
+    collection: str
+    query_vec: list[float]
+    limit: int
+    min_similarity: float
+    content_limit: int
 
 
 async def _cache_lookup(query_vec: list[float], query: str) -> list[dict[str, Any]] | None:
@@ -32,13 +45,7 @@ async def _cache_lookup(query_vec: list[float], query: str) -> list[dict[str, An
 
 
 async def _ann_or_bruteforce(
-    embedder: Any,
-    query: str,
-    collection: str,
-    query_vec: list[float],
-    limit: int,
-    min_similarity: float,
-    content_limit: int,
+    embedder: Any, req: _VectorQuery
 ) -> list[dict[str, Any]]:
     """ANN index results, falling back to the brute-force embedder search.
 
@@ -52,42 +59,36 @@ async def _ann_or_bruteforce(
         from rugbrain.compat import get_ann_index
 
         ann = get_ann_index()
-        if not ann.is_built(collection):
-            logger.info("FAISS not built for %s, using brute-force fallback", collection)
-            return await _bruteforce(embedder, query, collection, limit, min_similarity)
+        if not ann.is_built(req.collection):
+            logger.info("FAISS not built for %s, using brute-force fallback", req.collection)
+            return await _bruteforce(embedder, req)
         ann_results = await ann.search(
-            query_embedding=query_vec,
-            collection=collection,
-            limit=limit,
-            min_similarity=min_similarity,
+            query_embedding=req.query_vec,
+            collection=req.collection,
+            limit=req.limit,
+            min_similarity=req.min_similarity,
         )
         if not ann_results:
             return []
         needs_enrich = [r for r in ann_results if not _has_body(r) and not _has_story(r)]
         enriched = (
-            await _enrich_ann_results(collection, needs_enrich, content_limit=content_limit)
+            await _enrich_ann_results(req.collection, needs_enrich, content_limit=req.content_limit)
             if needs_enrich
             else []
         )
         return [r for r in ann_results if _has_body(r) or _has_story(r)] + enriched
     except Exception as e:
         logger.warning("ANN/pgvector search failed, falling back to brute-force: %s", e)
-        return await _bruteforce(embedder, query, collection, limit, min_similarity)
+        return await _bruteforce(embedder, req)
 
 
-async def _bruteforce(
-    embedder: Any,
-    query: str,
-    collection: str,
-    limit: int,
-    min_similarity: float,
-) -> list[dict[str, Any]]:
+async def _bruteforce(embedder: Any, req: _VectorQuery) -> list[dict[str, Any]]:
     """The embedder's own Qdrant query — the path that actually resolves names."""
     return await embedder.search(
-        query=query,
-        collection=collection,
-        limit=limit,
-        min_similarity=min_similarity,
+        query=req.query,
+        collection=req.collection,
+        limit=req.limit,
+        min_similarity=req.min_similarity,
     )
 
 
@@ -129,9 +130,15 @@ async def search_similar(
         return cast(list[dict[str, Any]], cached)
 
     # 2. ANN index search, else brute force
-    results = await _ann_or_bruteforce(
-        embedder, query, collection, query_vec, limit, min_similarity, content_limit
+    req = _VectorQuery(
+        query=query,
+        collection=collection,
+        query_vec=query_vec,
+        limit=limit,
+        min_similarity=min_similarity,
+        content_limit=content_limit,
     )
+    results = await _ann_or_bruteforce(embedder, req)
 
     # 3. Store in semantic cache
     if results:
