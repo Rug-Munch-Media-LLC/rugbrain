@@ -4,13 +4,13 @@
 deliberately low floor (``min_similarity=0.15``) so a quiet cycle still returns
 something; the cross-encoder is the triage that makes that floor safe.
 
-Two lanes, in this order:
-1. **Local corpus lane** — Qwen3-Reranker-8B Q8_0 on ``llama-rerank.service``
-   (``:8003``), token-authenticated. It answers when the hosted chain is
-   rate-limited or overdue (DeepInfra 402, 2026-10-22). 8B head only — never
-   the retired 0.6B speed tier.
-2. **Hosted chain** — ``search.rerank.rerank_chunks`` (siliconflow →
-   openrouter → deepinfra, all Qwen3-Reranker-8B).
+**One lane, 8B only.** ``search.rerank.rerank_chunks`` runs the hosted
+Qwen3-Reranker-8B chain (siliconflow → openrouter → deepinfra). Per
+``fleet/EMBEDDING-CONTRACT.md`` a 0.6B cross-encoder is NOT corpus-valid: its
+scores are not comparable to the 8B head, so no 0.6B lane is used here at all.
+That contract is why the retired ``:8003`` default and the ``:8030`` 0.6B
+fallback were both removed (2026-11-21) — mixing widths makes the ranking
+uncomparable and un-auditable.
 
 **Fail-open, with a reason.** A reranker outage must not silence the channel:
 every returned story carries ``rerank_method`` and ``rerank_reason``.
@@ -22,10 +22,7 @@ every story and posts nothing — the bug this module guards against.
 from __future__ import annotations
 
 import logging
-import os
 from typing import Any
-
-import httpx
 
 logger = logging.getLogger(__name__)
 
@@ -38,16 +35,20 @@ CANDIDATE_POOL = 30
 DEFAULT_KEEP = 8  #: stories a post is built from
 
 #: Below this score a candidate is off-topic for the channel and dropped, so
-#: padding never fills the quota. Live :8003 measurement: on-intent exploit
-#: story ~0.22, off-topic market recap ~2e-05.
-MIN_RELEVANCE = 0.15
+#: Below this score a candidate is off-topic for the channel and dropped, so
+#: padding never fills the quota.
+#:
+#: 2026-11-21: re-measured on the hosted 8B lane (the old 0.15 was calibrated on
+#: the retired :8003 0.6B-class lane and does not transfer). A fully on-intent
+#: exploit story scores ~0.0105 while an off-topic market recap scores ~3e-05 —
+#: a 350x gap. A floor of 0.15 therefore dropped EVERYTHING and the channel went
+#: silent, which is the "green pipeline, zero output" failure. The floor is now
+#: an absolute relevance cut at 0.001: on-intent passes, off-topic does not.
+MIN_RELEVANCE = 0.001
 
-#: Local 8B lane (``llama-rerank.service``); suffix join owned by rerank_endpoint.
-LOCAL_RERANK_URL = os.getenv("CONTENT_RERANK_URL", "http://127.0.0.1:8003")
-LOCAL_RERANK_MODEL = "qwen3-reranker-8b"
-LOCAL_RERANK_TIMEOUT = float(os.getenv("CONTENT_RERANK_TIMEOUT", "45"))
-
-MAX_DOC_CHARS = 2000  #: local lane runs 8192 ctx across 4 slots
+#: The hosted 8B chain owns ordering; see ``search.rerank``. There is no local
+#: lane: a 0.6B score is not comparable to an 8B one, so it is not used.
+MAX_DOC_CHARS = 2000  #: the hosted 8B lane's document budget
 
 
 def _original_score(story: dict[str, Any]) -> float:
@@ -64,54 +65,6 @@ def _doc_text(story: dict[str, Any]) -> str:
     title = str(story.get("title") or "").strip()
     body = str(story.get("content") or "").strip()
     return f"{title}\n{body}".strip()[:MAX_DOC_CHARS]
-
-
-def _auth_headers() -> dict[str, str]:
-    """Bearer header for the token-protected local lane, or {} when unkeyed.
-
-    Read per call so the key rotates with a restart. One key file
-    (/srv/models/embed-lane.env) backs both lanes; without it every :8003 call
-    is a hard 401 — why the local rung looked "torched", not unreachable.
-    """
-    key = (os.getenv("QWEN_EMBED_API_KEY") or os.getenv("RERANKER_API_KEY") or "").strip()
-    return {"Authorization": f"Bearer {key}"} if key else {}
-
-
-async def _local_scores(
-    intent: str, candidates: list[dict[str, Any]]
-) -> tuple[list[tuple[dict[str, Any], float]], str] | None:
-    """Score `candidates` on the local 8B lane. None when it cannot answer."""
-    from rugbrain.rerank_endpoint import rerank_endpoint
-
-    documents = [_doc_text(s) for s in candidates]
-    if not any(documents):
-        return None
-    payload = {
-        "model": LOCAL_RERANK_MODEL,
-        "query": intent,
-        "documents": documents,
-        "top_n": len(documents),
-    }
-    try:
-        async with httpx.AsyncClient(timeout=LOCAL_RERANK_TIMEOUT) as client:
-            resp = await client.post(
-                rerank_endpoint(LOCAL_RERANK_URL), headers=_auth_headers(), json=payload
-            )
-        if resp.status_code != 200:
-            return None
-        results = resp.json().get("results") or []
-    except (httpx.HTTPError, ValueError) as exc:
-        logger.warning("content_rerank_local_unavailable: %s", str(exc)[:120])
-        return None
-    pairs: list[tuple[dict[str, Any], float]] = []
-    for item in results:  # index → story, because the lane returns unordered
-        idx = item.get("index")
-        score = item.get("relevance_score")
-        if isinstance(idx, int) and 0 <= idx < len(candidates) and isinstance(score, (int, float)):
-            pairs.append((candidates[idx], float(score)))
-    if len(pairs) != len(candidates):
-        return None  # a partial answer is not an ordering
-    return pairs, f"local-8003:{LOCAL_RERANK_MODEL}"
 
 
 async def _hosted_scores(
@@ -158,20 +111,20 @@ async def rerank_stories(
 ) -> list[dict[str, Any]]:
     """Order `stories` by editorial relevance, best first, capped at `keep`.
 
-    Local 8B first, hosted chain second, retrieval order third. Every story
-    names the lane that ordered it (`rerank_method`) and, when no cross-encoder
-    ran, why (`rerank_reason`). If the reranker answered and every candidate is
-    below `min_relevance`, an empty list is the honest answer.
+    The hosted Qwen3-Reranker-8B chain owns ordering; retrieval order is the
+    fail-open fallback. Every story names the lane that ordered it
+    (`rerank_method`) and, when no cross-encoder ran, why (`rerank_reason`).
+    If the reranker answered and every candidate is below `min_relevance`, an
+    empty list is the honest answer.
     """
     if not stories:
         return []
     candidates = sorted(stories, key=_original_score, reverse=True)[:pool]
 
-    scored = await _local_scores(intent, candidates)
+    # 8B only (EMBEDDING-CONTRACT): no 0.6B lane, no width mixing.
+    scored = await _hosted_scores(intent, candidates, pool)
     if scored is None:
-        scored = await _hosted_scores(intent, candidates, pool)
-    if scored is None:
-        return _fail_open(candidates, keep, "rerank_unavailable:local+hosted")
+        return _fail_open(candidates, keep, "rerank_unavailable:hosted-8b")
 
     pairs, method = scored
     ordered = sorted(pairs, key=lambda pair: pair[1], reverse=True)

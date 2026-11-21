@@ -102,14 +102,33 @@ def _template_post(story: dict[str, Any]) -> str:
 
 
 async def _compose(story: dict[str, Any]) -> tuple[str, str]:
-    """Write one post. Returns ``(text, writer)`` where writer is "llm" or
-    "template" (2026-08-25 WO-3: the bot's quality gate drops template
-    output — a dead writer must degrade to silence, never to slop).
+    """Write one post. Returns ``(text, writer)`` where writer names the lane
+    that answered (``siliconflow-glm`` / ``darkbloom-glm`` / ``darkbloom-oss``),
+    or "template" when every writer lane failed (2026-08-25 WO-3: the bot's
+    quality gate drops template output — a dead writer must degrade to silence,
+    never to slop).
 
     Then runs the fact-check gate (editorial standards #21, #12, #15).
     If the gate fails, unverifiable claims are stripped. If all claims
     fail, the draft is rejected (returns empty text, "rejected").
     """
+    # 2026-11-21: the 3-provider free writer lane is primary (LiteLLM gateway,
+    # one key, automatic fallback across vendors). The single-endpoint
+    # `_write_post` remains as the last resort before the deterministic template.
+    try:
+        from rugbrain.content_prompts import system_prompt
+        from rugbrain.content_writer_lanes import (
+            WriterUnavailable,
+            write_story,
+        )
+
+        out = await write_story(story, system=system_prompt("telegram_short"))
+        return out["text"], out["lane"]
+    except WriterUnavailable as exc:
+        logger.debug("writer_lanes_unavailable err=%s", str(exc)[:100])
+    except Exception as exc:
+        logger.debug("writer_lanes_error err=%s", str(exc)[:100])
+
     notes = (
         f"Story notes:\n{story.get('content', '')[:3000]}\n\n"
         f"Severity: {story.get('severity', 'medium')}\n"
