@@ -55,6 +55,31 @@ def _default_writer(model: str | None = None) -> WriterFn:
     return _call
 
 
+def _draft_str(draft: Mapping[str, Any], key: str, default: str = "") -> str:
+    """One draft field as a string, with a default when absent or empty."""
+    return str(draft.get(key) or default)
+
+
+def _sections(spec: Mapping[str, Any], paragraphs: list[str]) -> list[dict[str, Any]]:
+    """The skeleton headings paired with their paragraph index."""
+    return [
+        {"heading": heading, "paragraph": index}
+        for index, heading in enumerate(spec["skeleton"][: len(paragraphs)])
+    ]
+
+
+def _telegram(
+    spec: Mapping[str, Any], teaser: str, rules: Mapping[str, Any]
+) -> dict[str, Any]:
+    """The Telegram card payload for one edition."""
+    return {
+        "text": teaser,
+        "chars": len(teaser),
+        "send_utc": spec["send_utc"],
+        "limit": int(rules["length_budgets"]["telegram_hard_limit"]),
+    }
+
+
 def _document(
     spec: Mapping[str, Any],
     day: str,
@@ -67,24 +92,16 @@ def _document(
     teaser = str(draft.get("telegram_teaser") or "")
     paragraphs = [str(item) for item in draft.get("paragraphs") or ()]
     document = {
-        "status": str(draft.get("status") or "needs_review"),
+        "status": _draft_str(draft, "status", "needs_review"),
         "edition": spec["key"],
         "title": spec["title"],
         "send_utc": spec["send_utc"],
         "date": day,
-        "headline": str(draft.get("headline") or ""),
-        "dek": str(draft.get("dek") or ""),
+        "headline": _draft_str(draft, "headline"),
+        "dek": _draft_str(draft, "dek"),
         "paragraphs": paragraphs,
-        "sections": [
-            {"heading": heading, "paragraph": index}
-            for index, heading in enumerate(spec["skeleton"][: len(paragraphs)])
-        ],
-        "telegram": {
-            "text": teaser,
-            "chars": len(teaser),
-            "send_utc": spec["send_utc"],
-            "limit": int(rules["length_budgets"]["telegram_hard_limit"]),
-        },
+        "sections": _sections(spec, paragraphs),
+        "telegram": _telegram(spec, teaser, rules),
         "image": dict(image),
         "sources": source_refs(notes),
         "cta": dict(rules["cta"]),
