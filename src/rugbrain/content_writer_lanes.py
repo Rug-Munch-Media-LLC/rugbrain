@@ -135,21 +135,30 @@ async def write_story(
     )
 
 
+def _meta_facts(story: dict[str, Any]) -> str:
+    """The metadata block, or ``""`` when there is nothing worth listing."""
+    meta = story.get("metadata") or {}
+    if not isinstance(meta, dict) or not meta:
+        return ""
+    facts = ", ".join(f"{k}={v}" for k, v in list(meta.items())[:8])
+    return f"Metadata: {facts}" if facts else ""
+
+
 def _story_notes(story: dict[str, Any]) -> str:
     """Flatten a story into the notes block the writer sees."""
+    source = story.get("source") or story.get("url") or ""
+    body = str(story.get("content") or "").strip()
     parts = [
         f"Title: {story.get('title') or ''}",
         f"Category: {story.get('category') or ''}",
-        f"Source: {story.get('source') or story.get('url') or ''}",
+        f"Source: {source}",
         f"Published: {story.get('ts') or ''}",
     ]
-    body = str(story.get("content") or "").strip()
     if body:
         parts.append(f"Facts:\n{body}")
-    meta = story.get("metadata") or {}
-    if isinstance(meta, dict) and meta:
-        facts = ", ".join(f"{k}={v}" for k, v in list(meta.items())[:8])
-        parts.append(f"Metadata: {facts}")
+    facts = _meta_facts(story)
+    if facts:
+        parts.append(facts)
     return "\n\n".join(parts)
 
 
