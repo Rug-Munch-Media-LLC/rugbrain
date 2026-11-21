@@ -3,7 +3,14 @@
 The news sweep deliberately excludes junk/promo/flagged channels; this ingester
 does the opposite: it watches exactly those channels and records the posts that
 trip the shill detector (alt_ingest_shill) as scam-intel in scam_patterns_8b.
-Read-only consumer — the alt account never posts.
+
+2026-11-21: switched from Telethon (user session) to t.me/s/ web previews
+(accountless). All watchlist channels are public — no session needed. This
+keeps the main cryptorugmunch account completely isolated from ingestion.
+Only the secondary @CryptoRugMunch account is used by tg-ingest for private
+groups; this scanner never touches any Telegram account.
+
+Read-only consumer — never posts.
 """
 
 from __future__ import annotations
@@ -11,38 +18,22 @@ from __future__ import annotations
 import argparse
 import asyncio
 import datetime as _dt
+import hashlib
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+import httpx
+
 from rugbrain.embedder import get_embedder
-from rugbrain.ingest_sources.alt_ingest import dialog_entities
-from rugbrain.ingest_sources.alt_ingest_client import build_alt_ingest_client
 from rugbrain.ingest_sources.alt_ingest_shill import analyze
+from rugbrain.ingest_sources.tg_preview import parse_preview_page
 
 WATCHLIST = Path(__file__).resolve().parents[1] / "data" / "alt_ingest_scam_watchlist.txt"
 COLLECTION = "scam_patterns_8b"
 QDRANT_URL = "http://127.0.0.1:6334"
-
-
-def _actor_of(msg) -> str:
-    """WHO is pushing: the posting account (@handle or display name)."""
-    sender = getattr(msg, "sender", None)
-    if sender is None:
-        return ""
-    return str(getattr(sender, "username", "") or getattr(sender, "first_name", "") or "")
-
-
-def _forward_of(msg) -> str:
-    """If the post is a repost, the channel it was copied from (the real source)."""
-    fwd = getattr(msg, "forward", None)
-    if fwd is None:
-        return ""
-    chan = getattr(fwd, "channel", None)
-    if chan is not None:
-        return str(getattr(chan, "username", "") or getattr(chan, "title", "") or "")
-    return str(getattr(getattr(fwd, "sender", None), "username", "") or "")
+UA = "Mozilla/5.0 (compatible; RugBrainScamWatch/1.0)"
 
 
 def load_watchlist(path: Path) -> list[tuple[str, str, int]]:
@@ -52,8 +43,22 @@ def load_watchlist(path: Path) -> list[tuple[str, str, int]]:
             continue
         parts = line.split("\t")
         if len(parts) >= 2:
-            rows.append((parts[0], parts[1], int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 0))
+            rows.append(
+                (parts[0], parts[1], int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 0)
+            )
     return rows
+
+
+async def _fetch_channel(client: httpx.AsyncClient, handle: str, limit: int) -> list[dict]:
+    """Fetch recent messages from a public channel via t.me/s/ (no auth)."""
+    try:
+        r = await client.get(f"https://t.me/s/{handle}", timeout=15.0, follow_redirects=True)
+        if r.status_code != 200:
+            return []
+        msgs = parse_preview_page(r.text, handle)
+        return msgs[:limit]
+    except Exception:
+        return []
 
 
 async def main() -> None:
@@ -65,49 +70,50 @@ async def main() -> None:
     args = ap.parse_args()
 
     rows = load_watchlist(WATCHLIST)[: args.max_channels]
-    client = build_alt_ingest_client()
-    await client.start()
-    # Dialogs-first: the watchlist channels are all ones the account is ALREADY
-    # in, so resolve them from the dialog cache — get_entity() per handle would
-    # burn the ResolveUsername rate limit (8.5h flood) for nothing.
-    entities = await dialog_entities(client)
     findings, scanned = [], 0
-    for handle, reason, subs in rows:
-        try:
-            entity = entities.get(handle) or await client.get_entity(handle)
-            async for msg in client.iter_messages(entity, limit=args.limit_per_channel):
-                scanned += 1
-                text = (msg.text or msg.message or "").strip()
-                if not text:
-                    continue
-                sig = analyze(text, min_risk=args.min_risk)
-                if sig is None:
-                    continue
-                findings.append({
-                    "text": text[:4000],
-                    "metadata": {
-                        "kind": "shill_campaign",
-                        "channel": handle,
-                        "channel_reason": reason,
-                        "channel_subscribers": subs,
-                        "actor": _actor_of(msg),
-                        "forward_from": _forward_of(msg),
-                        "what": sig.promoted,
-                        "why": sig.why,
-                        "msg_id": int(msg.id),
-                        "date": str(msg.date),
-                        "risk": sig.risk,
-                        "categories": list(sig.categories),
-                        "reasons": list(sig.reasons),
-                        "addresses": list(sig.addresses),
-                        "tickers": list(sig.tickers),
-                        "source": "alt_account_scam_watchlist",
-                        "ingested_at": _dt.datetime.now(_dt.UTC).isoformat(),
-                    },
-                })
-        except Exception as exc:
-            print(f"watch_channel_failed ch={handle} err={str(exc)[:80]}")
-    await client.disconnect()
+    headers = {"User-Agent": UA}
+
+    async with httpx.AsyncClient(headers=headers, timeout=15.0, follow_redirects=True) as client:
+        sem = asyncio.Semaphore(6)
+
+        async def scan_channel(handle: str, reason: str, subs: int) -> None:
+            nonlocal scanned
+            async with sem:
+                msgs = await _fetch_channel(client, handle, args.limit_per_channel)
+                for msg in msgs:
+                    text = (msg.get("text") or "").strip()
+                    if not text:
+                        continue
+                    scanned += 1
+                    sig = analyze(text, min_risk=args.min_risk)
+                    if sig is None:
+                        continue
+                    findings.append(
+                        {
+                            "text": text[:4000],
+                            "metadata": {
+                                "kind": "shill_campaign",
+                                "channel": handle,
+                                "channel_reason": reason,
+                                "channel_subscribers": subs,
+                                "actor": "",
+                                "forward_from": "",
+                                "what": sig.promoted,
+                                "why": sig.why,
+                                "msg_id": int(msg.get("msg_id", 0)),
+                                "date": str(msg.get("date", "")),
+                                "risk": sig.risk,
+                                "categories": list(sig.categories),
+                                "reasons": list(sig.reasons),
+                                "addresses": list(sig.addresses),
+                                "tickers": list(sig.tickers),
+                                "source": "tme_web_scam_watchlist",
+                                "ingested_at": _dt.datetime.now(_dt.UTC).isoformat(),
+                            },
+                        }
+                    )
+
+        await asyncio.gather(*(scan_channel(h, r, s) for h, r, s in rows))
 
     print(f"channels={len(rows)} messages_scanned={scanned} shill_findings={len(findings)}")
     if findings and not args.dry_run:
@@ -122,7 +128,12 @@ async def main() -> None:
 
         points = [
             PointStruct(
-                id=str(uuid.uuid5(uuid.NAMESPACE_URL, f"shill:{f['metadata']['channel']}:{f['metadata']['msg_id']}")),
+                id=str(
+                    uuid.uuid5(
+                        uuid.NAMESPACE_URL,
+                        f"shill:{f['metadata']['channel']}:{f['metadata']['msg_id']}",
+                    )
+                ),
                 vector=v,
                 payload=f,
             )
@@ -133,7 +144,9 @@ async def main() -> None:
         worst = sorted(findings, key=lambda f: -f["metadata"]["risk"])[:5]
         for f in worst:
             m = f["metadata"]
-            print(f"  risk={m['risk']} cat={','.join(m['categories'])} ch={m['channel']} :: {f['text'][:70]}")
+            print(
+                f"  risk={m['risk']} cat={','.join(m['categories'])} ch={m['channel']} :: {f['text'][:70]}"
+            )
 
 
 asyncio.run(main())
