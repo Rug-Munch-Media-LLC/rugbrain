@@ -16,7 +16,6 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import Any
 
 from rugbrain.content.draft import guard_copy, load_json
-from rugbrain.content.llm import EDITOR_ALIAS, chat, model_alias
 from rugbrain.content.messages import editor_system, editor_user
 from rugbrain.content.notes import normalise_notes, notes_text
 from rugbrain.content_style import load_style
@@ -26,10 +25,25 @@ EditFn = Callable[[str, str], Awaitable[str]]
 
 
 def _default_editor(model: str | None = None) -> EditFn:
-    alias = model or model_alias(EDITOR_ALIAS)
+    """The free API ladder as the editor, wrapped in ``(system, user) -> str``.
+
+    WHY (2026-11-21): this called ``chat()`` on ``EDITOR_ALIAS``, which resolves
+    to the same dead ``:8009`` lane as the writer did. ``chat()`` fails closed to
+    ``""``, so the editor silently no-opped and every edition carried
+    ``editor: unavailable`` — the draft was never fact-checked, only guard-checked.
+
+    Free lanes, same three vendors as the writer, so one outage cannot stop both
+    passes.
+    """
+    from rugbrain.content.writer_lanes import AllLanesFailed, write
 
     async def _call(system: str, user: str) -> str:
-        return await chat(alias, system, user, max_tokens=1600, temperature=0.1)
+        lanes = ((model, model),) if model else None
+        try:
+            out = await write(system, user, lanes=lanes)
+        except AllLanesFailed:  # every lane failed -> fail closed, as before
+            return ""
+        return out["text"]
 
     return _call
 

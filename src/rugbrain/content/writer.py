@@ -30,7 +30,7 @@ WriterFn = Callable[[str, str], Awaitable[str]]
 
 
 def _default_writer(model: str | None = None) -> WriterFn:
-    """The 3-lane free writer, wrapped in the ``(system, user) -> str`` shape.
+    """The free API writer ladder, wrapped in the ``(system, user) -> str`` shape.
 
     WHY (2026-11-21): this used to call ``chat()`` on ``RAG_CHAT_URL``, which
     defaults to ``:8009`` — a lane that has been dead for weeks. ``chat()``
@@ -38,46 +38,23 @@ def _default_writer(model: str | None = None) -> WriterFn:
     (``mode: empty``) while reporting the stage as "ok". The pipeline looked
     healthy and published nothing.
 
-    The lanes in :mod:`rugbrain.content_writer_lanes` are three free providers
-    across three vendors with automatic fallback, reached through the LiteLLM
-    gateway. An explicit ``model`` still pins one, for callers that want it.
+    The lanes in :mod:`rugbrain.content.writer_lanes` are three FREE API
+    providers across three vendors (Groq, darkbloom, SiliconFlow) with automatic
+    fallback, reached through the LiteLLM gateway. Free and fast: the Groq rung
+    answers in ~0.6s versus ~150s for the local lane. An explicit ``model``
+    still pins one lane, for callers that want it.
     """
-    from rugbrain.content_writer_lanes import write_story
+    from rugbrain.content.writer_lanes import AllLanesFailed, write
 
     async def _call(system: str, user: str) -> str:
         lanes = ((model, model),) if model else None
         try:
-            out = await write_story({}, system=system, notes=user, lanes=lanes)
-        except Exception:  # every lane failed -> fail closed, as before
+            out = await write(system, user, lanes=lanes)
+        except AllLanesFailed:  # every lane failed -> fail closed, as before
             return ""
         return out["text"]
 
     return _call
-
-
-def _draft_str(draft: Mapping[str, Any], key: str, default: str = "") -> str:
-    """One draft field as a string, with a default when absent or empty."""
-    return str(draft.get(key) or default)
-
-
-def _sections(spec: Mapping[str, Any], paragraphs: list[str]) -> list[dict[str, Any]]:
-    """The skeleton headings paired with their paragraph index."""
-    return [
-        {"heading": heading, "paragraph": index}
-        for index, heading in enumerate(spec["skeleton"][: len(paragraphs)])
-    ]
-
-
-def _telegram(
-    spec: Mapping[str, Any], teaser: str, rules: Mapping[str, Any]
-) -> dict[str, Any]:
-    """The Telegram card payload for one edition."""
-    return {
-        "text": teaser,
-        "chars": len(teaser),
-        "send_utc": spec["send_utc"],
-        "limit": int(rules["length_budgets"]["telegram_hard_limit"]),
-    }
 
 
 def _document(
@@ -92,16 +69,24 @@ def _document(
     teaser = str(draft.get("telegram_teaser") or "")
     paragraphs = [str(item) for item in draft.get("paragraphs") or ()]
     document = {
-        "status": _draft_str(draft, "status", "needs_review"),
+        "status": str(draft.get("status") or "needs_review"),
         "edition": spec["key"],
         "title": spec["title"],
         "send_utc": spec["send_utc"],
         "date": day,
-        "headline": _draft_str(draft, "headline"),
-        "dek": _draft_str(draft, "dek"),
+        "headline": str(draft.get("headline") or ""),
+        "dek": str(draft.get("dek") or ""),
         "paragraphs": paragraphs,
-        "sections": _sections(spec, paragraphs),
-        "telegram": _telegram(spec, teaser, rules),
+        "sections": [
+            {"heading": heading, "paragraph": index}
+            for index, heading in enumerate(spec["skeleton"][: len(paragraphs)])
+        ],
+        "telegram": {
+            "text": teaser,
+            "chars": len(teaser),
+            "send_utc": spec["send_utc"],
+            "limit": int(rules["length_budgets"]["telegram_hard_limit"]),
+        },
         "image": dict(image),
         "sources": source_refs(notes),
         "cta": dict(rules["cta"]),

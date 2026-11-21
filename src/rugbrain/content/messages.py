@@ -11,6 +11,7 @@ disagree about the title, the banned list or the paragraph count.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -45,6 +46,29 @@ def writer_system(spec: Mapping[str, Any], style: dict[str, Any] | None = None) 
     return "\n\n".join([prompt("writer_system", **values), prompt(str(spec["prompt"]), **values)])
 
 
+def _figures_allowed(notes: str) -> str:
+    """Every figure present in the notes, as an explicit allowlist.
+
+    WHY (2026-11-21): the writer repeatedly pulled "$6.3B" from its training
+    data into an edition whose notes only said "$1.2M". The number guard then
+    stripped those paragraphs, and the edition shipped with nothing. Telling the
+    model "use only facts in the notes" is not enough; listing the figures it may
+    actually use removes the guess.
+    """
+    figures = sorted(
+        {
+            token
+            for token in re.findall(r"\$?\d[\d,.]*\s?(?:[KMBT]|billion|million|thousand)?", notes)
+            if any(ch.isdigit() for ch in token) and len(token.strip()) > 1
+        },
+        key=len,
+        reverse=True,
+    )[:40]
+    if not figures:
+        return "none — the notes contain no figures; write no numbers at all"
+    return ", ".join(figures)
+
+
 def writer_user(
     spec: Mapping[str, Any],
     notes: str,
@@ -60,6 +84,9 @@ def writer_user(
         listing = 'none — emit {"status": "no_image"}'
     return (
         f"NOTES — the only facts you may use:\n{notes}\n\n"
+        f"FIGURES YOU MAY USE — and no others: {_figures_allowed(notes)}\n"
+        "Any number not in this list is forbidden. Do not restate, convert, "
+        "aggregate or estimate. If a figure is not listed, omit the claim.\n\n"
         f"IMAGE CANDIDATES — the only images you may use:\n{listing}\n\n"
         f"Write the {spec['title']} edition now. Return only the JSON object."
     )

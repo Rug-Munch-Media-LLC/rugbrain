@@ -135,7 +135,13 @@ def parse_draft(
     )
     if MARKER_RE.search(teaser):
         violations.append("citations: teaser carries [n] markers")
-    violations += headline_notes + dek_notes + teaser_notes
+
+    # A truncation note is a RECORD of an automatic repair, not a reason to
+    # block. `_clip` already produced a valid, within-budget string; treating
+    # that note as a violation flipped a fully-written edition to needs_review
+    # over a 71-character headline (measured 2026-11-21). Keep the notes for the
+    # operator in `writer`, but do not let them veto publication.
+    repairs = headline_notes + dek_notes + teaser_notes
 
     return {
         "status": "ok" if not violations else "needs_review",
@@ -146,4 +152,5 @@ def parse_draft(
         "image": payload.get("image") if isinstance(payload.get("image"), Mapping) else {},
         "style_violations": violations,
         "stripped_claims": stripped,
+        "repairs": repairs,
     }
