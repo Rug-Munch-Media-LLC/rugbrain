@@ -57,6 +57,32 @@ def _default_writer(model: str | None = None) -> WriterFn:
     return _call
 
 
+def _field(draft: Mapping[str, Any], key: str, default: str = "") -> str:
+    """One optional draft field as a string, with a default."""
+    value = draft.get(key)
+    return str(value) if value else default
+
+
+def _sections(spec: Mapping[str, Any], paragraphs: list[str]) -> list[dict[str, Any]]:
+    """Skeleton headings paired with their paragraph index."""
+    return [
+        {"heading": heading, "paragraph": index}
+        for index, heading in enumerate(spec["skeleton"][: len(paragraphs)])
+    ]
+
+
+def _telegram(
+    spec: Mapping[str, Any], teaser: str, rules: Mapping[str, Any]
+) -> dict[str, Any]:
+    """The Telegram card payload for one edition."""
+    return {
+        "text": teaser,
+        "chars": len(teaser),
+        "send_utc": spec["send_utc"],
+        "limit": int(rules["length_budgets"]["telegram_hard_limit"]),
+    }
+
+
 def _document(
     spec: Mapping[str, Any],
     day: str,
@@ -66,27 +92,19 @@ def _document(
     rules: Mapping[str, Any],
 ) -> dict[str, Any]:
     """The record a site renderer consumes — no markup, no channel logic."""
-    teaser = str(draft.get("telegram_teaser") or "")
+    teaser = _field(draft, "telegram_teaser")
     paragraphs = [str(item) for item in draft.get("paragraphs") or ()]
     document = {
-        "status": str(draft.get("status") or "needs_review"),
+        "status": _field(draft, "status", "needs_review"),
         "edition": spec["key"],
         "title": spec["title"],
         "send_utc": spec["send_utc"],
         "date": day,
-        "headline": str(draft.get("headline") or ""),
-        "dek": str(draft.get("dek") or ""),
+        "headline": _field(draft, "headline"),
+        "dek": _field(draft, "dek"),
         "paragraphs": paragraphs,
-        "sections": [
-            {"heading": heading, "paragraph": index}
-            for index, heading in enumerate(spec["skeleton"][: len(paragraphs)])
-        ],
-        "telegram": {
-            "text": teaser,
-            "chars": len(teaser),
-            "send_utc": spec["send_utc"],
-            "limit": int(rules["length_budgets"]["telegram_hard_limit"]),
-        },
+        "sections": _sections(spec, paragraphs),
+        "telegram": _telegram(spec, teaser, rules),
         "image": dict(image),
         "sources": source_refs(notes),
         "cta": dict(rules["cta"]),

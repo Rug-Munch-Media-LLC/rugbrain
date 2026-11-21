@@ -96,6 +96,21 @@ def _payload(model: str, system: str, notes: str, *, reasoning: bool) -> dict[st
     return body
 
 
+def _extract_text(resp: httpx.Response) -> tuple[str, str]:
+    """The assistant text from a response, or ``("", error)`` on failure.
+
+    One attempt's worth of parsing, so `_call` only owns the retry loop.
+    """
+    try:
+        choices = resp.json().get("choices") or []
+    except ValueError:
+        return "", "bad json"
+    if not choices:
+        return "", "no choices"
+    text = _strip_think(str((choices[0].get("message") or {}).get("content") or ""))
+    return text, "" if text else "empty content"
+
+
 async def _call(client: httpx.AsyncClient, model: str, system: str, notes: str) -> str | None:
     """One completion; None on any failure so the caller falls through.
 
@@ -122,15 +137,9 @@ async def _call(client: httpx.AsyncClient, model: str, system: str, notes: str) 
         if resp.status_code != 200:
             last_error = f"http {resp.status_code}"
             continue
-        try:
-            choices = resp.json().get("choices") or []
-        except ValueError:
-            last_error = "bad json"
-            continue
-        if not choices:
-            continue
-        text = _strip_think(str((choices[0].get("message") or {}).get("content") or ""))
+        text, error = _extract_text(resp)
         if not text:
+            last_error = error
             continue
         logger.info(
             "writer_lane_ok lane=%s chars=%d elapsed=%.1fs reasoning_off=%s",
