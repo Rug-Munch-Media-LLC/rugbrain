@@ -31,6 +31,13 @@ EVIDENCE_COLLECTIONS: tuple[str, ...] = (
     "social_intel",
 )
 
+#: Collections whose payloads carry the `story` block (and therefore citations).
+#: The search engine normally resolves names to their `_8b` twin, but the twins
+#: are flat; evidence must read the rich originals. See `_default_search`.
+_CITABLE_COLLECTIONS: frozenset[str] = frozenset(
+    {"news_v2", "research_v2", "news_articles", "social_intel"}
+)
+
 #: Retrieval floor. Deliberately low — the cross-encoder does the triage.
 DEFAULT_MIN_SIMILARITY = 0.3
 
@@ -57,11 +64,45 @@ def _publisher(url: str, metadata: dict[str, Any]) -> str:
     return host[4:] if host.startswith("www.") else host
 
 
+def _primary_url(hit: dict[str, Any], metadata: dict[str, Any]) -> str:
+    """The citable URL for a hit, across the collection families.
+
+    ``news_v2`` nests its citations one level down in
+    ``story.sources[].url`` (a list of articles that were corroborated), so a
+    top-level ``url`` lookup finds nothing and every story is rejected as
+    uncitable. Prefer the story's own primary source, then any listed source,
+    then the flat fields.
+    """
+    direct = str(metadata.get("url") or metadata.get("source_url") or hit.get("url") or "").strip()
+    if direct.startswith(("http://", "https://")):
+        return direct
+    story = metadata.get("story")
+    if not isinstance(story, dict):
+        return ""
+    primary = story.get("primary_source_id")
+    sources = story.get("sources")
+    if isinstance(sources, list):
+        for src in sources:
+            if not isinstance(src, dict):
+                continue
+            url = str(src.get("url") or "").strip()
+            if not url.startswith(("http://", "https://")):
+                continue
+            if primary and src.get("article_id") == primary:
+                return url
+        for src in sources:
+            if isinstance(src, dict):
+                url = str(src.get("url") or "").strip()
+                if url.startswith(("http://", "https://")):
+                    return url
+    return ""
+
+
 def normalise_hit(hit: dict[str, Any], index: int) -> dict[str, Any] | None:
     """Flatten one search hit, or return None when it cannot be cited."""
     metadata = hit.get("metadata") or {}
-    url = str(metadata.get("url") or metadata.get("source_url") or hit.get("url") or "").strip()
-    if not url.startswith(("http://", "https://")):
+    url = _primary_url(hit, metadata)
+    if not url:
         return None
     body = str(hit.get("content") or metadata.get("text") or metadata.get("title") or "")
     title = str(metadata.get("title") or body.split("\n", 1)[0]).strip()[:140]
@@ -86,6 +127,35 @@ async def _default_search(
     limit: int,
     min_similarity: float,
 ) -> Sequence[dict[str, Any]]:
+    """Vector search that keeps the CITABLE collection, not the `_8b` twin.
+
+    WHY (2026-11-21): the search engine resolves every collection to its `_8b`
+    twin (the lane the serving embedder populates). That is right for relevance
+    search, but the `_8b` twins are FLAT — they carry `content` and `source` but
+    not the `story` block that holds ``sources[].url``. A brief built from them
+    has no citations to link, so every hit was rejected as uncitable and evidence
+    collection returned zero.
+
+    Evidence needs the rich collection. Query the named collection directly
+    through the same embedder, and fall back to the shared path only if that
+    yields nothing.
+    """
+    rich = [c for c in collections if c in _CITABLE_COLLECTIONS]
+    if rich:
+        try:
+            from rugbrain.query_embedder import get_embedder
+
+            embedder = await get_embedder()
+            out: list[dict[str, Any]] = []
+            for coll in rich:
+                out.extend(
+                    await embedder.search(query, coll, limit=limit, min_similarity=min_similarity)
+                )
+            if out:
+                return out
+        except (ImportError, RuntimeError, OSError, ValueError):
+            pass
+
     from rugbrain.search.engine import search_multi_collection
 
     return await search_multi_collection(
@@ -106,9 +176,7 @@ async def collect_evidence(
 ) -> list[dict[str, Any]]:
     """Retrieve citable evidence for ``topic``, de-duplicated by URL."""
     search = search_fn or _default_search
-    hits = await search(
-        topic, collections=collections, limit=limit, min_similarity=min_similarity
-    )
+    hits = await search(topic, collections=collections, limit=limit, min_similarity=min_similarity)
     evidence: list[dict[str, Any]] = []
     seen: set[str] = set()
     for hit in hits:
@@ -135,18 +203,14 @@ def _publisher_key(url: str) -> str:
     return host
 
 
-def sufficiency(
-    evidence: Sequence[dict[str, Any]], min_sources: int = 2
-) -> tuple[bool, str]:
+def sufficiency(evidence: Sequence[dict[str, Any]], min_sources: int = 2) -> tuple[bool, str]:
     """Two independent publishers or no brief.
 
     Returns ``(ok, reason)``; the reason always names the count that failed so
     the operator can tell a thin corpus from a thin query.
     """
     if len(evidence) < min_sources:
-        return False, (
-            f"only {len(evidence)} citable source(s) with a URL; need {min_sources}"
-        )
+        return False, (f"only {len(evidence)} citable source(s) with a URL; need {min_sources}")
     domains = {_publisher_key(row.get("url") or "") for row in evidence if row.get("url")}
     if len(domains) < min_sources:
         listed = ", ".join(sorted(domains)) or "none"

@@ -19,7 +19,15 @@ from typing import Any
 
 # ── ANN Index ─────────────────────────────────────────────────────
 class AnnIndex:
-    """Placeholder ANN index that uses Qdrant directly."""
+    """No ANN index — every search resolves to the brute-force Qdrant path.
+
+    WHY (2026-11-21): this used to report ``is_built() -> True`` while
+    ``search()`` returned ``[]``. Callers do ``if ann.is_built(...): results =
+    await ann.search(...)`` and only fall back when the result is non-empty, so a
+    stub that claims built and returns nothing silently produces ZERO hits —
+    which is exactly why evidence collection was empty on every run. Reporting
+    ``False`` is the honest answer and routes every caller to the real search.
+    """
 
     _instace: AnnIndex | None = None
 
@@ -29,7 +37,7 @@ class AnnIndex:
         return cls._instace
 
     def is_built(self, collection: str) -> bool:
-        return True  # Qdrant handles indexing natively
+        return False
 
     async def search(
         self, query_embedding: list[float], collection: str, **kwargs: Any

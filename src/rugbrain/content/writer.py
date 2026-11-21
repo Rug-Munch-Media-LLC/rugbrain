@@ -22,7 +22,6 @@ from rugbrain.content.draft import parse_draft
 from rugbrain.content.editions import edition
 from rugbrain.content.editor import editor_pass
 from rugbrain.content.image import choose_image, usable_candidates
-from rugbrain.content.llm import WRITER_ALIAS, chat, model_alias
 from rugbrain.content.messages import writer_system, writer_user
 from rugbrain.content.notes import check_evidence, normalise_notes, notes_text, source_refs
 from rugbrain.content_style import load_style
@@ -31,10 +30,27 @@ WriterFn = Callable[[str, str], Awaitable[str]]
 
 
 def _default_writer(model: str | None = None) -> WriterFn:
-    alias = model or model_alias(WRITER_ALIAS)
+    """The 3-lane free writer, wrapped in the ``(system, user) -> str`` shape.
+
+    WHY (2026-11-21): this used to call ``chat()`` on ``RAG_CHAT_URL``, which
+    defaults to ``:8009`` — a lane that has been dead for weeks. ``chat()``
+    fails closed to ``""``, so every edition silently produced zero paragraphs
+    (``mode: empty``) while reporting the stage as "ok". The pipeline looked
+    healthy and published nothing.
+
+    The lanes in :mod:`rugbrain.content_writer_lanes` are three free providers
+    across three vendors with automatic fallback, reached through the LiteLLM
+    gateway. An explicit ``model`` still pins one, for callers that want it.
+    """
+    from rugbrain.content_writer_lanes import write_story
 
     async def _call(system: str, user: str) -> str:
-        return await chat(alias, system, user, max_tokens=2000, temperature=0.35)
+        lanes = ((model, model),) if model else None
+        try:
+            out = await write_story({}, system=system, notes=user, lanes=lanes)
+        except Exception:  # every lane failed -> fail closed, as before
+            return ""
+        return out["text"]
 
     return _call
 

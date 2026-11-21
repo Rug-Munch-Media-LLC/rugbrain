@@ -78,13 +78,19 @@ async def search_similar(
                 min_similarity=min_similarity,
             )
             if ann_results:
-                needs_enrich = [r for r in ann_results if "content" not in r]
+                # Only enrich results that arrived WITHOUT a body. Enriching a
+                # hit that already carries its payload replaces the story
+                # (and its citations) with whatever Redis holds under a
+                # different shape — measured 2026-11-21: news_v2 hits came back
+                # with `story` and lost it to enrichment, so every story looked
+                # uncitable and evidence collection returned zero.
+                needs_enrich = [r for r in ann_results if not _has_body(r) and not _has_story(r)]
                 enriched = (
                     await _enrich_ann_results(collection, needs_enrich, content_limit=content_limit)
                     if needs_enrich
                     else []
                 )
-                results = [r for r in ann_results if "content" in r] + enriched
+                results = [r for r in ann_results if _has_body(r) or _has_story(r)] + enriched
         else:
             logger.info("FAISS not built for %s, using brute-force fallback", collection)
             results = await embedder.search(
@@ -130,6 +136,18 @@ async def search_similar(
         logger.warning("swallowed exception", exc_info=True)
 
     return results
+
+
+def _has_body(hit: dict[str, Any]) -> bool:
+    """True when the hit already carries renderable text."""
+    payload = hit.get("payload") or {}
+    return bool(str(payload.get("content") or hit.get("content") or "").strip())
+
+
+def _has_story(hit: dict[str, Any]) -> bool:
+    """True when the hit carries the news_v2 `story` block (its citations)."""
+    payload = hit.get("payload") or {}
+    return isinstance(payload.get("story"), dict)
 
 
 async def _enrich_ann_results(
