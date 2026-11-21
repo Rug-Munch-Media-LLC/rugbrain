@@ -39,6 +39,7 @@ __all__ = [
     "SCANNER_BASE",
     "generate_channel_drafts",
     "select_scans",
+    "write_post",
 ]
 
 _drafts_cache: dict[str, Any] = {"ts": 0.0, "data": None}
@@ -179,3 +180,26 @@ async def generate_channel_drafts(cycle_id: str | None = None) -> dict[str, list
     _drafts_cache["ts"] = time.time()
     _drafts_cache["data"] = drafts
     return drafts
+
+
+async def write_post(system: str, user: str) -> str:
+    """The 3-lane free writer, adapted to ``daily_rug``'s ``(system, user)`` call.
+
+    Why this exists: ``content_daily.adapters._model_writer`` looks for
+    ``content_engine.write_post`` and silently falls back to the deterministic
+    template when it is missing — which is why the daily edition reported
+    ``writer: unavailable`` even though the writer lanes were healthy. The symbol
+    was removed in a refactor and the adapter was never updated.
+
+    The lanes live in :mod:`rugbrain.content_writer_lanes` (three free providers,
+    automatic fallback). This function is the seam between that module and the
+    ``WriteFn`` protocol the brief expects; it deliberately knows nothing about
+    story shape — it forwards two strings and returns one.
+
+    Raises whatever the lane raises; ``daily_rug`` catches it and degrades to the
+    deterministic sections, so a dead writer never blocks the brief.
+    """
+    from rugbrain.content_writer_lanes import write_story
+
+    out = await write_story({}, system=system, notes=user)
+    return out["text"]

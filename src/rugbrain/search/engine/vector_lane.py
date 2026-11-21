@@ -8,9 +8,88 @@ ANN result enrichment from Redis, and the semantic-cache read/write path.
 import json
 import logging
 import time
+from dataclasses import dataclass
 from typing import Any, cast
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class _VectorQuery:
+    """One vector search request, so helpers stay under the parameter ceiling."""
+
+    query: str
+    collection: str
+    query_vec: list[float]
+    limit: int
+    min_similarity: float
+    content_limit: int
+
+
+async def _cache_lookup(query_vec: list[float], query: str) -> list[dict[str, Any]] | None:
+    """Cached results for this vector, or None on a miss or an inert cache.
+
+    Extracted so ``search_similar`` reads as a sequence of stages; the cache
+    being absent is a normal state, never an error.
+    """
+    try:
+        from rugbrain.compat import get_semantic_cache
+
+        cached = await get_semantic_cache().check(query_vec)
+        if cached is not None:
+            logger.info("Semantic cache hit for query: %s", query[:60])
+            return list(cached)
+    except Exception as e:
+        logger.debug("Semantic cache check skipped: %s", e)
+    return None
+
+
+async def _ann_or_bruteforce(
+    embedder: Any, req: _VectorQuery
+) -> list[dict[str, Any]]:
+    """ANN index results, falling back to the brute-force embedder search.
+
+    A hit that already carries its payload is kept as-is: enriching it would
+    replace the `story` block (and its citations) with whatever Redis holds under
+    a different shape — measured 2026-11-21, news_v2 hits lost `story` to
+    enrichment so every story looked uncitable. Only hits with neither a body nor
+    a story are enriched.
+    """
+    try:
+        from rugbrain.compat import get_ann_index
+
+        ann = get_ann_index()
+        if not ann.is_built(req.collection):
+            logger.info("FAISS not built for %s, using brute-force fallback", req.collection)
+            return await _bruteforce(embedder, req)
+        ann_results = await ann.search(
+            query_embedding=req.query_vec,
+            collection=req.collection,
+            limit=req.limit,
+            min_similarity=req.min_similarity,
+        )
+        if not ann_results:
+            return []
+        needs_enrich = [r for r in ann_results if not _has_body(r) and not _has_story(r)]
+        enriched = (
+            await _enrich_ann_results(req.collection, needs_enrich, content_limit=req.content_limit)
+            if needs_enrich
+            else []
+        )
+        return [r for r in ann_results if _has_body(r) or _has_story(r)] + enriched
+    except Exception as e:
+        logger.warning("ANN/pgvector search failed, falling back to brute-force: %s", e)
+        return await _bruteforce(embedder, req)
+
+
+async def _bruteforce(embedder: Any, req: _VectorQuery) -> list[dict[str, Any]]:
+    """The embedder's own Qdrant query — the path that actually resolves names."""
+    return await embedder.search(
+        query=req.query,
+        collection=req.collection,
+        limit=req.limit,
+        min_similarity=req.min_similarity,
+    )
 
 
 async def search_similar(
@@ -45,62 +124,21 @@ async def search_similar(
     query_vec = await embedder.embed_query(query)
 
     # 1. Check semantic cache
-    cache_hit = False
-    try:
-        from rugbrain.compat import get_semantic_cache  # external dependency
+    cached = await _cache_lookup(query_vec, query)
+    cache_hit = cached is not None
+    if cached is not None:
+        return cast(list[dict[str, Any]], cached)
 
-        cache = get_semantic_cache()
-        cached = await cache.check(query_vec)
-        if cached is not None:
-            cache_hit = True
-            logger.info("Semantic cache hit for query: %s", query[:60])
-            try:
-                from rugbrain.observability import trace_retrieval  # external dependency
-
-                trace_retrieval((time.time() - t0) * 1000, collection, len(cached), cache_hit=True)
-            except Exception:
-                logger.warning("swallowed exception", exc_info=True)
-            return cast(list[dict[str, Any]], cached)
-    except Exception as e:
-        logger.debug("Semantic cache check skipped: %s", e)
-
-    # 2. Try FAISS ANN index search
-    results = []
-    try:
-        from rugbrain.compat import get_ann_index  # external dependency
-
-        ann = get_ann_index()
-        if ann.is_built(collection):
-            ann_results = await ann.search(
-                query_embedding=query_vec,
-                collection=collection,
-                limit=limit,
-                min_similarity=min_similarity,
-            )
-            if ann_results:
-                needs_enrich = [r for r in ann_results if "content" not in r]
-                enriched = (
-                    await _enrich_ann_results(collection, needs_enrich, content_limit=content_limit)
-                    if needs_enrich
-                    else []
-                )
-                results = [r for r in ann_results if "content" in r] + enriched
-        else:
-            logger.info("FAISS not built for %s, using brute-force fallback", collection)
-            results = await embedder.search(
-                query=query,
-                collection=collection,
-                limit=limit,
-                min_similarity=min_similarity,
-            )
-    except Exception as e:
-        logger.warning("ANN/pgvector search failed, falling back to brute-force: %s", e)
-        results = await embedder.search(
-            query=query,
-            collection=collection,
-            limit=limit,
-            min_similarity=min_similarity,
-        )
+    # 2. ANN index search, else brute force
+    req = _VectorQuery(
+        query=query,
+        collection=collection,
+        query_vec=query_vec,
+        limit=limit,
+        min_similarity=min_similarity,
+        content_limit=content_limit,
+    )
+    results = await _ann_or_bruteforce(embedder, req)
 
     # 3. Store in semantic cache
     if results:
@@ -130,6 +168,18 @@ async def search_similar(
         logger.warning("swallowed exception", exc_info=True)
 
     return results
+
+
+def _has_body(hit: dict[str, Any]) -> bool:
+    """True when the hit already carries renderable text."""
+    payload = hit.get("payload") or {}
+    return bool(str(payload.get("content") or hit.get("content") or "").strip())
+
+
+def _has_story(hit: dict[str, Any]) -> bool:
+    """True when the hit carries the news_v2 `story` block (its citations)."""
+    payload = hit.get("payload") or {}
+    return isinstance(payload.get("story"), dict)
 
 
 async def _enrich_ann_results(
