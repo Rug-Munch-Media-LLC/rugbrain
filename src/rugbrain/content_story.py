@@ -56,13 +56,28 @@ _FIELDS: dict[str, Any] = {
 TITLE_CHARS = 140
 
 
+def _clean(text: str) -> str:
+    """Decode HTML entities and strip the `[TG/...]` source prefix.
+
+    Telegram preview pages are HTML: `&#036;` for `$`, `&amp;`, `&lt;`. Without
+    this a headline renders as "Suspected theft: &#036;1.2M" in the channel, which
+    reads as slop. Also strips the internal `[TG/category]` marker the ingester
+    prepends so it never reaches a reader.
+    """
+    import html as _html
+
+    decoded = _html.unescape(str(text or ""))
+    decoded = re.sub(r"^\[TG/[a-z_]+\]\s*", "", decoded).strip()
+    return decoded
+
+
 def _title(md: dict[str, Any], content: str) -> str:
     """Payload title, else the first line of the body."""
-    title = str(md.get("title") or "").strip()
+    title = _clean(md.get("title") or "")
     if title:
         return title
     first = str(content or "").strip().split("\n", 1)[0].strip().rstrip(".")
-    return first[:TITLE_CHARS]
+    return _clean(first)[:TITLE_CHARS]
 
 
 #: A public channel handle, ``t.me/<handle>``. Private/internal ids (``t.me/c/…``)
@@ -97,7 +112,7 @@ def normalise(result: dict[str, Any], collection: str) -> dict[str, Any]:
     every X post was silently unpublishable.
     """
     md = result.get("metadata") or {}
-    content = result.get("content") or md.get("text") or md.get("title", "")
+    content = _clean(result.get("content") or md.get("text") or md.get("title", ""))
     source = result.get("source", "") or str(md.get("source") or "")
     return {
         "id": result.get("id", ""),

@@ -37,69 +37,25 @@ def _story(idx: int, score: float, content: str = "") -> dict[str, Any]:
     }
 
 
-def _local_answer(scores: dict[int, float], seen: dict[str, Any] | None = None) -> Any:
-    """Fake httpx client that answers like llama.cpp ``/v1/rerank``."""
-
-    class _Client:
-        def __init__(self, *a: Any, **kw: Any) -> None:
-            pass
-
-        async def __aenter__(self) -> _Client:
-            return self
-
-        async def __aexit__(self, *exc: Any) -> None:
-            return None
-
-        async def post(self, url: str, *, headers: Any = None, json: Any = None) -> Any:
-            if seen is not None:
-                seen["url"] = url
-                seen["headers"] = headers or {}
-                seen["json"] = json or {}
-            results = [
-                {"index": i, "relevance_score": s}
-                for i, s in scores.items()
-                if i < len(json["documents"])
-            ]
-            return httpx.Response(200, json={"results": results}, request=httpx.Request("POST", url))
-
-    return _Client
-
-
-def _local_down(*a: Any, **kw: Any) -> Any:
-    class _Client:
-        def __init__(self, *c: Any, **k: Any) -> None:
-            pass
-
-        async def __aenter__(self) -> _Client:
-            return self
-
-        async def __aexit__(self, *exc: Any) -> None:
-            return None
-
-        async def post(self, *a: Any, **kw: Any) -> Any:
-            raise httpx.ConnectError("lane down")
-
-    return _Client
-
-
 @pytest.mark.asyncio
-async def test_local_8b_lane_orders_and_authenticates(monkeypatch: pytest.MonkeyPatch) -> None:
-    seen: dict[str, Any] = {}
-    monkeypatch.setenv("QWEN_EMBED_API_KEY", "test-key")
-    monkeypatch.setattr(
-        content_rerank.httpx, "AsyncClient", _local_answer({0: 0.05, 1: 0.91}, seen)
-    )
+async def test_hosted_8b_orders_and_labels_its_lane(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Hosted 8B is the ONLY ordering lane (no 0.6B, no :8003).
+
+    2026-11-21: the 0.6B local lane and the retired :8003 default were removed
+    because a 0.6B score is not comparable to an 8B one (EMBEDDING-CONTRACT).
+    This pins the contract: the method label names the hosted lane, and the
+    on-intent story outranks the off-topic one.
+    """
+    monkeypatch.setattr(content_rerank, "_hosted_scores", _hosted_answer)
     stories = [_story(0, 0.9, "off-topic market recap"), _story(1, 0.2, "exploit drained 4M")]
 
     out = await content_rerank.rerank_stories(stories, keep=2)
 
-    assert [s["id"] for s in out] == ["p1"], "below-floor story must be dropped"
+    assert [s["id"] for s in out] == ["p1"], "off-topic story must be below the floor"
     assert out[0]["rerank_score"] == pytest.approx(0.91)
-    assert out[0]["rerank_method"] == "local-8003:qwen3-reranker-8b"
-    assert seen["url"] == "http://127.0.0.1:8003/rerank"
-    assert seen["headers"]["Authorization"] == "Bearer test-key"
-    assert seen["json"]["model"] == "qwen3-reranker-8b"
-    assert len(seen["json"]["documents"]) == 2
+    assert out[0]["rerank_method"] == "hosted:test-lane:qwen3-reranker-8b"
+    assert "8003" not in out[0]["rerank_method"]
+    assert "8030" not in out[0]["rerank_method"]
 
 
 @pytest.mark.asyncio
@@ -107,7 +63,6 @@ async def test_fail_open_returns_retrieval_order_with_reason(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """No reranker anywhere → never an empty list, always a reason."""
-    monkeypatch.setattr(content_rerank.httpx, "AsyncClient", _local_down())
     monkeypatch.setattr(content_rerank, "_hosted_scores", _hosted_none)
 
     out = await content_rerank.rerank_stories(
@@ -124,26 +79,40 @@ async def _hosted_none(*a: Any, **kw: Any) -> None:
 
 
 @pytest.mark.asyncio
-async def test_hosted_rung_used_when_local_down(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(content_rerank.httpx, "AsyncClient", _local_down())
-    monkeypatch.setattr(content_rerank, "_hosted_scores", _hosted_answer)
+async def test_hosted_rung_orders_the_pool(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ordering only: both stories clear the floor, p1 must lead."""
+    monkeypatch.setattr(content_rerank, "_hosted_scores", _hosted_answer_both)
 
     out = await content_rerank.rerank_stories([_story(0, 0.2), _story(1, 0.8)], keep=2)
 
     assert [s["id"] for s in out] == ["p1", "p0"]
-    assert out[0]["rerank_method"] == "hosted:deepinfra:qwen3-reranker-8b"
+    assert out[0]["rerank_method"] == "hosted:test-lane:qwen3-reranker-8b"
 
 
 async def _hosted_answer(
     intent: str, candidates: list[dict[str, Any]], pool: int
 ) -> tuple[list[tuple[dict[str, Any], float]], str]:
-    pairs = [(c, 0.9 if c["id"] == "p1" else 0.4) for c in candidates]
-    return pairs, "hosted:deepinfra:qwen3-reranker-8b"
+    pairs = [(c, 0.91 if c["id"] == "p1" else 0.0002) for c in candidates]
+    return pairs, "hosted:test-lane:qwen3-reranker-8b"
+
+
+async def _hosted_answer_both(
+    intent: str, candidates: list[dict[str, Any]], pool: int
+) -> tuple[list[tuple[dict[str, Any], float]], str]:
+    pairs = [(c, 0.9 if c["id"] == "p1" else 0.5) for c in candidates]
+    return pairs, "hosted:test-lane:qwen3-reranker-8b"
+
+
+async def _hosted_answer_low(
+    intent: str, candidates: list[dict[str, Any]], pool: int
+) -> tuple[list[tuple[dict[str, Any], float]], str]:
+    pairs = [(c, 0.0005) for c in candidates]
+    return pairs, "hosted:test-lane:qwen3-reranker-8b"
 
 
 @pytest.mark.asyncio
 async def test_all_below_floor_is_not_a_failure(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(content_rerank.httpx, "AsyncClient", _local_answer({0: 0.01, 1: 0.02}))
+    monkeypatch.setattr(content_rerank, "_hosted_scores", _hosted_answer_low)
 
     out = await content_rerank.rerank_stories([_story(0, 0.9), _story(1, 0.8)])
 
