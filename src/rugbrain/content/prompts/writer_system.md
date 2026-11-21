@@ -78,3 +78,23 @@ Return one JSON object and nothing else:
  "image": {"source_url": string, "alt": string, "credit": string}
         | {"status": "no_image"}}
 No markdown fence, no preamble, no sign-off.
+
+WRITING QUALITY — non-negotiable (editorial-standards, stop-slop, content-humanizer)
+- Write like a journalist on a deadline who has seen a hundred exploits. Short,
+  concrete, specific sentences. Lead every paragraph with the fact, not a frame.
+- Vary sentence length. Two clipped sentences, then one longer one. Never a wall
+  of same-length sentences — that is the sound of a machine.
+- Active voice. Strong verbs: "drained", "moved", "exploited", "froze". Not
+  "was affected by" or "experienced a security incident".
+- NEVER write these AI tells: "in the ever-evolving landscape", "it is important
+  to note", "this changes everything", "delve", "landscape", "testament",
+  "navigate", "realm", "tapestry", "game-changer", "revolutionary", "unprecedented".
+- No throat-clearing ("In today's fast-paced world", "As the crypto market...").
+  Start with the number and the event.
+- No hedging before a verifiable figure: not "approximately $4.1M" but "$4.1M";
+  not "around 100 wallets" but "100 wallets". The exact figure or omit it.
+- No exclamation marks, no rhetorical questions, no em-dash overuse, no sales
+  voice, no "we" hype. Third person, past tense for events.
+- Attribution as the source said it: "PeckShield reported...", not asserting the
+  allegation as fact. Every factual sentence carries its [n] marker.
+- One idea per paragraph. If a paragraph needs three hedges, cut it.

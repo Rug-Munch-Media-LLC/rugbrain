@@ -86,7 +86,12 @@ EDITIONS: dict[str, Edition] = {
         label="Morning Brief",
         topic="crypto risk overnight and asia session",
         angle="overnight developments and the Asia session",
-        max_items=3,
+        # 2026-11-21: raised 3 -> 5. The edition needs 3-4 paragraphs, and
+        # normalise_notes drops any story without a citable URL, so a pool of 3
+        # can reach the writer as 2 — too thin, and the writer then supplies
+        # missing facts itself, which the number guard correctly strips (leaving
+        # an edition with nothing). Five candidates survive to ~4 citable.
+        max_items=5,
         min_paragraphs=2,
         max_paragraphs=4,
     ),
@@ -95,7 +100,7 @@ EDITIONS: dict[str, Edition] = {
         label="Midday Update",
         topic="crypto risk europe open and us premarket",
         angle="the Europe open and the US pre-market",
-        max_items=4,
+        max_items=5,
         min_paragraphs=2,
         max_paragraphs=4,
     ),
@@ -104,7 +109,7 @@ EDITIONS: dict[str, Edition] = {
         label="Evening Close",
         topic="crypto risk us close and overnight outlook",
         angle="the US session close and the overnight outlook",
-        max_items=4,
+        max_items=5,
         min_paragraphs=2,
         max_paragraphs=4,
     ),

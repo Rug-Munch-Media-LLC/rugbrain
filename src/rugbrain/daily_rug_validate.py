@@ -18,16 +18,65 @@ from rugbrain.content_style import load_style
 from rugbrain.content_style_lint import lint_text
 
 REQUIRED_KEYS = (
-    "status", "slug", "url", "title", "dek", "date", "sections", "sources",
-    "tokens", "charts", "cta", "disclaimer", "open_graph", "telegram", "writer",
+    "status",
+    "slug",
+    "url",
+    "title",
+    "dek",
+    "date",
+    "sections",
+    "sources",
+    "tokens",
+    "charts",
+    "cta",
+    "disclaimer",
+    "open_graph",
+    "telegram",
+    "writer",
 )
 NUMBER_RE = re.compile(r"\d[\d,]*(?:\.\d+)?")
 MARKER_RE = re.compile(r"\[(\d{1,2})\]")
 
+#: Non-English number spellings seen in the Telegram firehose. A pt-BR source
+#: writes "US$ 6,3 bilhões"; the model reads it as $6.3B and the guard then
+#: rejects it as invented, because "6,3" normalised to "63". Measured 2026-11-21:
+#: this single mismatch stripped two paragraphs and emptied the edition.
+_LOCALE_NUMBERS: tuple[tuple[str, str], ...] = (
+    ("bilhões", "b"),
+    ("bilhões", "bn"),
+    ("milhões", "m"),
+    ("mil", "k"),
+)
+
+
+def _normalise_locale(text: str) -> str:
+    """Rewrite non-English magnitude words to their English abbreviations."""
+    lowered = text.lower()
+    for foreign, abbreviation in _LOCALE_NUMBERS:
+        lowered = lowered.replace(foreign, abbreviation)
+    return lowered
+
 
 def numbers(text: str) -> set[str]:
-    """Normalised numeric tokens, so 1,250 and 1250 compare equal."""
-    return {m.group(0).replace(",", "") for m in NUMBER_RE.finditer(text)}
+    """Normalised numeric tokens, so 1,250 and 1250 compare equal.
+
+    Also handles the pt-BR decimal comma (``6,3`` -> ``6.3``), because a source
+    that writes "US$ 6,3 bilhões" is stating six point three billion, and a
+    guard that read it as sixty-three rejected a true claim.
+    """
+    # Substitute magnitude words FIRST: "6,3 bilhões" must read as "6,3 b" so
+    # the decimal-comma rule sees a word boundary. Doing it after left "6,3"
+    # followed by a letter, which the boundary check rejected.
+    normalised = _normalise_locale(text)
+    out: set[str] = set()
+    for match in NUMBER_RE.finditer(normalised):
+        token = match.group(0)
+        # A comma followed by 1-2 digits (pt-BR/es: "6,3", "1,73") is a decimal
+        # separator; 3 digits is a thousands separator. Without this a Brazilian
+        # source's "US$ 6,3 bilhões" became "63" and the guard stripped the true
+        # paragraph.
+        out.add(re.sub(r",(\d{1,2})(?!\d)", r".\1", token).replace(",", ""))
+    return out
 
 
 def reference_numbers(evidence: Sequence[dict[str, Any]], date: str) -> set[str]:
