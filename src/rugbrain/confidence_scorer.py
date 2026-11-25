@@ -13,6 +13,22 @@ from __future__ import annotations
 
 from typing import Any
 
+# Threshold values are PRIVATE (open-core boundary, 2026-11-25). Imported by name
+# so this module shows a threshold exists without publishing what it is.
+try:
+    from rugbrain_private import thresholds as _th
+except ModuleNotFoundError:  # open-core surface only: the method is not installed
+    # A guessed threshold silently mis-grades every record; fail visibly instead.
+    _th = None
+
+
+def _req(name: str) -> float:
+    """A private threshold, or a loud error — never a silent default."""
+    if _th is None:
+        raise RuntimeError(f"rugbrain_private is not installed; threshold {name} is not available")
+    return float(getattr(_th, name))
+
+
 # Source quality tiers (0.0–1.0)
 SOURCE_QUALITY: dict[str, float] = {
     # On-chain (highest confidence)
@@ -129,11 +145,11 @@ def score_confidence(
     confidence = max(0.0, min(1.0, confidence))
 
     # Label
-    if confidence >= 0.8:
+    if confidence >= _req("CONFIDENCE_HIGH"):
         label = "high"
-    elif confidence >= 0.5:
+    elif confidence >= _req("CONFIDENCE_MEDIUM"):
         label = "medium"
-    elif confidence >= 0.2:
+    elif confidence >= _req("CONFIDENCE_LOW"):
         label = "low"
     else:
         label = "insufficient"

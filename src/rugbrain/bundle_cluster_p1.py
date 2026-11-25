@@ -7,6 +7,11 @@ from typing import Any
 
 import numpy as np
 
+try:
+    from rugbrain_private import signals as _priv_signals
+except ModuleNotFoundError:  # open-core surface only: the method is not installed
+    _priv_signals = None
+
 logger = logging.getLogger(__name__)
 
 
@@ -52,24 +57,7 @@ def embed_bundle_profile(bundle: dict[str, Any]) -> list[float]:
 
     # ── Behavior fingerprint (dims 16-31) ──
     behaviors = bundle.get("behaviors", [])
-    behavior_tags = [
-        "coordinated_buy",
-        "staggered_entry",
-        "same_amount",
-        "round_numbers",
-        "gas_price_clustering",
-        "mev_used",
-        "jito_tip_paid",
-        "flashbots_used",
-        "same_dex_route",
-        "same_slippage",
-        "reverted_txns",
-        "sandwich_pattern",
-        "pump_then_dump",
-        "slow_accumulation",
-        "wash_trade",
-        "sybil_pattern",
-    ]
+    behavior_tags = list(_priv_signals.BUNDLE_FINGERPRINT)
     for i, tag in enumerate(behavior_tags):
         if tag in behaviors:
             vec[16 + i] = 1.0
@@ -108,24 +96,7 @@ def embed_bundle_profile(bundle: dict[str, Any]) -> list[float]:
 
     # ── Risk classification hash (dims 64-79) ──
     risk_tags = bundle.get("risk_tags", [])
-    risk_names = [
-        "scam",
-        "rug",
-        "honeypot",
-        "wash_trade",
-        "insider",
-        "bot_farm",
-        "sybil",
-        "sandwich_bot",
-        "mev_bot",
-        "market_maker",
-        "whale",
-        "exchange",
-        "vault",
-        "bridge",
-        "mixer",
-        "unknown",
-    ]
+    risk_names = list(_priv_signals.BUNDLE_CLASS_TAGS)
     for i, tag in enumerate(risk_names):
         if tag in risk_tags or tag in str(bundle.get("classification", "")):
             vec[64 + i] = 1.0

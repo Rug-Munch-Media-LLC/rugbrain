@@ -35,6 +35,7 @@ from pydantic import BaseModel, Field
 
 from rugbrain.ingest_common import CrawlDocument, content_hash
 from rugbrain.news_rating import source_reputation_score
+from rugbrain_private.thresholds import WEIGHTS_INGESTION_QUALITY as QUALITY_WEIGHTS
 
 # ── Axis registry ───────────────────────────────────────────────────────
 
@@ -46,13 +47,8 @@ QUALITY_AXES: tuple[str, ...] = (
     "crypto_signals",
 )
 
-QUALITY_WEIGHTS: dict[str, float] = {
-    "length": 0.20,
-    "structure": 0.15,
-    "source_authority": 0.30,
-    "uniqueness": 0.20,
-    "crypto_signals": 0.15,
-}
+# Weights are PRIVATE (open-core boundary, 2026-11-25): the blend is
+# the product. Imported by name so the public tree shows the shape.
 
 DEFAULT_MIN_QUALITY = 40
 

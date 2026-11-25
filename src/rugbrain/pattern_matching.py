@@ -37,10 +37,26 @@ from rugbrain.scam_patterns import (
     get_scam_patterns,
 )
 
+# Threshold values are PRIVATE (open-core boundary, 2026-11-25). Imported by name
+# so this module shows a threshold exists without publishing what it is.
+try:
+    from rugbrain_private import thresholds as _th
+except ModuleNotFoundError:  # open-core surface only: the method is not installed
+    # A guessed threshold silently mis-grades every record; fail visibly instead.
+    _th = None
+
+
+def _req(name: str) -> float:
+    """A private threshold, or a loud error — never a silent default."""
+    if _th is None:
+        raise RuntimeError(f"rugbrain_private is not installed; threshold {name} is not available")
+    return float(getattr(_th, name))
+
+
 logger = logging.getLogger(__name__)
 
 # Confidence thresholds (0..1) for bytecode similarity.
-BYTECODE_MATCH_THRESHOLD = 0.45
+BYTECODE_MATCH_THRESHOLD = None  # private; use _req("BYTECODE_MATCH_THRESHOLD")
 STRONG_BYTECODE_MATCH = 0.6
 
 # Common Solidity tokens that carry no signal (excluded from overlap).

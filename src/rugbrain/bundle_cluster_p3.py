@@ -2,7 +2,12 @@
 
 from typing import Any
 
-from .bundle_cluster_p2 import embed_cluster_profile  # noqa: F401
+from .bundle_cluster_p2 import embed_cluster_profile
+
+try:
+    from rugbrain_private import signals as _priv_signals
+except ModuleNotFoundError:  # open-core surface only: the method is not installed
+    _priv_signals = None
 
 CLUSTER_LABEL_TEMPLATES: list[dict[str, Any]] = [
     {
@@ -59,7 +64,7 @@ CLUSTER_LABEL_TEMPLATES: list[dict[str, Any]] = [
     {
         "label": "liquidity_drain_cartel",
         "description": "Multiple wallets that sequentially drain liquidity from tokens after hype phase.",
-        "signals": ["liquidity_removal", "multi_token_pattern", "sequential_rug", "same_deployer"],
+        "signals": list(_priv_signals.BUNDLE_LIQUIDITY),
         "severity": "critical",
         "examples": "Compounder finance drainers, sequential rug rings",
     },
@@ -87,7 +92,7 @@ CLUSTER_LABEL_TEMPLATES: list[dict[str, Any]] = [
     {
         "label": "nft_insider_mint_ring",
         "description": "Group minting rare NFTs before public reveal using insider knowledge of rarity.",
-        "signals": ["nft_wash", "insider_trading", "pre_reveal_mints", "rarity_sniping"],
+        "signals": list(_priv_signals.BUNDLE_NFT),
         "severity": "high",
         "examples": "OpenSea insider trading, Blur farmer rings",
     },

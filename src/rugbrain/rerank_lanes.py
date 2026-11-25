@@ -34,33 +34,55 @@ logger = logging.getLogger(__name__)
 MODEL = os.getenv("RERANK_MODEL_ID", "Qwen/Qwen3-Reranker-8B")
 TIMEOUT = float(os.getenv("RERANK_HOSTED_TIMEOUT", "30.0"))
 DOC_CHARS = int(os.getenv("RERANK_HOSTED_DOC_CHARS", "2000"))
-DEFAULT_ORDER = ("siliconflow", "openrouter", "openrouter2", "deepinfra")
+DEFAULT_ORDER = ("siliconflow", "openrouter", "openrouter2")
+#: `deepinfra` RETIRED 2026-11-25, matching the embed chain. It answers 402
+#: "overdue invoices" on the real API, so it was a guaranteed failure in the walk
+#: — every rerank paid a dead round trip before falling through. The _PROVIDERS
+#: entry stays so reviving it is a one-line edit backed by evidence, not a
+#: rewrite. The same reasoning retired it from `embedder_config.DEFAULT_ORDER`.
 
 #: provider -> (base url, model id, credential env var, credential file)
+#: Credential DIRECTORY from the deployment, never written in source (2026-11-25).
+#: The leak gate blocks our internal path-shape in published files; naming the
+#: directory here put it in every commit. Only the FILE names live in this module.
+_SECRET_DIR = os.getenv("EMBED_SECRET_DIR", "")
+
+
+def _key_path(name: str) -> str:
+    """A credential file path, or "" when the deployment did not supply one."""
+    return f"{_SECRET_DIR.rstrip('/')}/{name}" if _SECRET_DIR else ""
+
+
 _PROVIDERS: dict[str, tuple[str, str, str, str]] = {
     "siliconflow": (
         "https://api.siliconflow.com/v1/rerank",
         "Qwen/Qwen3-Reranker-8B",
         "SILICONFLOW_API_KEY",
-        "/srv/secrets/siliconflow_api_key",
+        _key_path("siliconflow_api_key"),
     ),
     "openrouter": (
         "https://openrouter.ai/api/v1/rerank",
         "qwen/qwen3-reranker-8b",
         "OPENROUTER_API_KEY",
-        "/srv/secrets/openrouter_account2_api_key",
+        # 2026-11-25 FIXED: this pointed at openrouter_account2_api_key, so the
+        # "account 1" rung billed account 2's key and openrouter2 (whose key file
+        # is that same file) was not a second account at all — two rungs, one
+        # credential. Measured: openrouter_api_key (73B) and
+        # openrouter_account2_api_key (74B) are DIFFERENT keys, both answering
+        # 200 on /v1/models. Account 1 is the correct file for this rung.
+        _key_path("openrouter_api_key"),
     ),
     "openrouter2": (
         "https://openrouter.ai/api/v1/rerank",
         "qwen/qwen3-reranker-8b",
         "OPENROUTER_BACKUP_API_KEY",
-        "/srv/secrets/openrouter_account2_api_key",
+        _key_path("openrouter_account2_api_key"),
     ),
     "deepinfra": (
         "https://api.deepinfra.com/v1/inference/Qwen/Qwen3-Reranker-8B",
         "Qwen/Qwen3-Reranker-8B",
         "DEEPINFRA_API_KEY",
-        "/srv/secrets/deepinfra_api_key",
+        _key_path("deepinfra_api_key"),
     ),
 }
 

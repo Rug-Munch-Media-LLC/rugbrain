@@ -45,6 +45,7 @@ from rugbrain.dim_policy import COLLECTION_DIM
 from rugbrain.newsflow.clustering import Story, StorySource, cosine_similarity
 from rugbrain.qdrant_store.news_lane import news_collection
 from rugbrain.rerank_endpoint import rerank_endpoint
+from rugbrain_private.thresholds import WEIGHTS_NEWSFLOW_RANKING as RANK_WEIGHTS
 
 logger = logging.getLogger(__name__)
 
@@ -56,13 +57,8 @@ RERANKER_TIMEOUT = float(os.getenv("RERANKER_TIMEOUT", "30"))
 EMBED_DIM = int(os.getenv("RAG_EMBED_DIM", str(COLLECTION_DIM)))  # canonical lane
 
 #: Composite score weights (must sum to 1.0).
-RANK_WEIGHTS: dict[str, float] = {
-    "source_credibility": 0.30,
-    "factual_density": 0.20,
-    "timeliness": 0.15,
-    "story_corroboration": 0.20,
-    "rerank_relevance": 0.15,
-}
+# Weights are PRIVATE (open-core boundary, 2026-11-25): the blend is
+# the product. Imported by name so the public tree shows the shape.
 
 FEED_MAX_SCROLL_PAGES = 10
 TRENDING_MIN_SOURCES = 2

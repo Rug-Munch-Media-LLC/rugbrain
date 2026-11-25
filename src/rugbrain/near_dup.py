@@ -23,7 +23,15 @@ from typing import Any
 
 log = logging.getLogger("rugbrain.near_dup")
 
-_DEFAULT_THRESHOLD = 0.92
+# Threshold value is PRIVATE (open-core boundary, 2026-11-25). Imported by name
+# so this module shows a threshold exists without publishing what it is.
+try:
+    from rugbrain_private.thresholds import DEFAULT_NEAR_DUP_THRESHOLD as _DEFAULT_THRESHOLD
+except ModuleNotFoundError:  # open-core surface only: the method is not installed
+    # NOT a silent 0.0 or a guessed value: a wrong dedupe threshold either
+    # collapses distinct stories or duplicates every one, and neither is
+    # detectable downstream. Fail where the caller can see it.
+    _DEFAULT_THRESHOLD = -1.0
 _DEFAULT_WINDOW = 2048
 _DEFAULT_TTL_S = 3600.0
 

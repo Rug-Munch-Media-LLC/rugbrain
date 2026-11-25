@@ -23,6 +23,22 @@ import httpx
 
 from rugbrain import ingest_health
 
+# Threshold values are PRIVATE (open-core boundary, 2026-11-25). Imported by name
+# so this module shows a threshold exists without publishing what it is.
+try:
+    from rugbrain_private import thresholds as _th
+except ModuleNotFoundError:  # open-core surface only: the method is not installed
+    # A guessed threshold silently mis-grades every record; fail visibly instead.
+    _th = None
+
+
+def _req(name: str) -> float:
+    """A private threshold, or a loud error — never a silent default."""
+    if _th is None:
+        raise RuntimeError(f"rugbrain_private is not installed; threshold {name} is not available")
+    return float(getattr(_th, name))
+
+
 logger = logging.getLogger(__name__)
 
 # ── Tracked Discord Channels ─────────────────────────────────────────────
@@ -224,7 +240,11 @@ async def process_discord_message(
             content=content[:2000],
             metadata=metadata,
             source="discord",
-            severity="high" if risk_score > 0.3 else "medium" if risk_score > 0.1 else "info",
+            severity="high"
+            if risk_score > _req("DISCORD_RISK_FLAG")
+            else "medium"
+            if risk_score > _req("DISCORD_RISK_WATCH")
+            else "info",
             chain="ethereum",
         )
         logger.debug("discord_ingested channel=%s risk=%.2f ok=%s", channel_name, risk_score, ok)

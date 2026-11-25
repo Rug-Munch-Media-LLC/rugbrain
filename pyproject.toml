@@ -85,7 +85,11 @@ pythonpath = ["src"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["rugbrain*"]
+# EXPLICIT, not a glob (2026-11-25). `rugbrain*` would sweep in the private
+# method package once it exists, which is the opposite of what the boundary is
+# for. The public distribution ships ONLY the open-core surface; the method
+# lives in `rugbrain_private`, published nowhere.
+include = ["rugbrain", "rugbrain.*"]
 
 [tool.ruff]
 line-length = 100
