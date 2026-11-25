@@ -14,6 +14,7 @@ from typing import Any
 
 import numpy as np
 
+from rugbrain._seam_signals import signals as _priv_signals
 from rugbrain.bundle_cluster import embed_cluster_profile
 from rugbrain.qdrant_store import get_qdrant_store
 
@@ -44,23 +45,7 @@ def _embed_deployer_fingerprint(wallet_profile: dict[str, Any]) -> list[float]:
 
     # ── Risk labels (dims 20-35) ──
     labels = metadata.get("labels", []) or metadata.get("risk_tags", [])
-    risk_tags = [
-        "scam",
-        "rug",
-        "honeypot",
-        "phishing",
-        "drainer",
-        "mixer",
-        "sanctioned",
-        "exploiter",
-        "theft",
-        "ransomware",
-        "wash_trade",
-        "insider",
-        "sybil",
-        "bot",
-        "impersonator",
-    ]
+    risk_tags = list(_priv_signals.CROSS_CHAIN_SIGNALS)
     for i, tag in enumerate(risk_tags):
         if tag in labels or tag in str(metadata.get("classification", "")):
             vec[20 + i] = 1.0

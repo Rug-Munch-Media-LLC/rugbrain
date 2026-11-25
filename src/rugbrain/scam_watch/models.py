@@ -8,22 +8,25 @@ evidence rows and the article brief handed to the content pipeline.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-SignalCode = Literal[
-    "contract_address",
-    "guarantee_language",
-    "presale_language",
-    "urgency_language",
-    "missing_disclosure",
-    "new_token",
-    "holder_concentration",
-    "honeypot_flags",
-    "deployer_linkage",
-    "bad_actor_funding",
-]
+_priv_signals: Any
+try:
+    from rugbrain_private import signals as _priv_signals
+except ModuleNotFoundError:  # open-core surface only: the method is not installed
+    _priv_signals = None
+
+#: False when the private method is absent. `SignalCode` then degrades to `str`:
+#: it still checks the SHAPE (a string) but cannot reject an unknown code, so a
+#: caller that needs the closed contract must check this first.
+SIGNAL_CODES_AVAILABLE = _priv_signals is not None
+
+try:
+    SignalCode = Literal[*_priv_signals.SCAM_WATCH_SIGNAL_CODES]  # type: ignore[valid-type]
+except AttributeError:  # no private method: the literal cannot be built
+    SignalCode = str  # type: ignore[misc]
 Cadence = Literal["daily", "weekly", "biweekly", "monthly", "ad_hoc"]
 EvidenceKind = Literal["onchain", "platform", "video_metadata", "third_party_report"]
 

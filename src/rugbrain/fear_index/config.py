@@ -4,6 +4,10 @@ from __future__ import annotations
 
 import os
 
+# Re-exported: callers import COMPONENT_WEIGHTS from this module. The values
+# are PRIVATE (open-core boundary) - imported by name, never inlined.
+from rugbrain_private.thresholds import WEIGHTS_FEAR_INDEX as COMPONENT_WEIGHTS  # noqa: F401
+
 # ── Polling / source configuration ──────────────────────────────────────────
 FEAR_INDEX_POLL_SECONDS = int(os.getenv("FEAR_INDEX_POLL_SECONDS", "300"))
 FNG_URL = os.getenv("FEAR_GREED_URL", "https://api.alternative.me/fng/?limit=1")
@@ -29,12 +33,8 @@ CLICKHOUSE_FALLBACK_DATABASE = os.getenv("CLICKHOUSE_FALLBACK_DATABASE", "wallet
 CLICKHOUSE_TABLE = os.getenv("CLICKHOUSE_FEAR_TABLE", "crypto_fear_index")
 
 #: Component → composite weight. Missing components renormalize the rest.
-COMPONENT_WEIGHTS: dict[str, float] = {
-    "fng": 0.35,
-    "social": 0.20,
-    "onchain": 0.25,
-    "news": 0.20,
-}
+# Weights are PRIVATE (open-core boundary, 2026-11-25): the blend is
+# the product. Imported by name so the public tree shows the shape.
 
 _WINDOW_SECONDS: dict[str, int] = {
     "1h": 3600,

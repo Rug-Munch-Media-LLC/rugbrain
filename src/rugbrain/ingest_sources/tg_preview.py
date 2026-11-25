@@ -16,6 +16,8 @@ import re
 from datetime import UTC, datetime
 from typing import Any
 
+from rugbrain._seam_signals import signals as _priv_signals
+
 _TAG_RE = re.compile(r"<[^>]+>")
 _MSG_RE = re.compile(
     r'<div class="tgme_widget_message[^"]*"[^>]*data-post="(?P<channel>[^/"]+)/(?P<msg_id>\d+)"(?P<body>.*?)'
@@ -79,65 +81,7 @@ def parse_preview_page(html: str, channel: str) -> list[dict[str, Any]]:
 
 
 CATEGORY_RULES: list[tuple[str, tuple[str, ...]]] = [
-    (
-        "scam_caller",
-        ("scam", "fraud", "call out", "callout", "expose", "rug alert", "honeypot", "rugpull"),
-    ),
-    (
-        "shiller",
-        ("shill", "alpha caller", "calls", "100x", "gem", "moonshot", "degen", "ape", "pump"),
-    ),
-    (
-        "security",
-        ("security", "exploit", "hack", "certik", "blocksec", "cisa", "phishing", "audit"),
-    ),
-    (
-        "news",
-        (
-            "news",
-            "journal",
-            "times",
-            "post",
-            "wire",
-            "daily",
-            "broadcast",
-            "herald",
-            "media",
-            "feed",
-            "digest",
-        ),
-    ),
-    (
-        "data",
-        (
-            "data",
-            "analytics",
-            "onchain",
-            "on-chain",
-            "whale",
-            "defi",
-            "tvl",
-            "metrics",
-            "scanner",
-            "tracker",
-        ),
-    ),
-    (
-        "market",
-        (
-            "market",
-            "trading",
-            "signals",
-            "futures",
-            "perps",
-            "btc",
-            "eth",
-            "solana",
-            "crypto",
-            "coin",
-            "token",
-        ),
-    ),
+    (category, tuple(needles)) for category, needles in _priv_signals.INGEST_CATEGORY_RULES
 ]
 CATEGORY_WEIGHT = {
     "scam_caller": 1.4,

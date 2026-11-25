@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+# Re-exported: news_rating/__init__ imports AXIS_WEIGHTS from here, so it is
+# part of this module's public surface even though axes.py does not use it.
+from rugbrain_private.thresholds import WEIGHTS_NEWS_AXIS as AXIS_WEIGHTS  # noqa: F401
+
 # ── Axis registry ───────────────────────────────────────────────────────
 AXES: tuple[str, ...] = (
     "source_credibility",
@@ -13,15 +17,8 @@ AXES: tuple[str, ...] = (
     "source_diversity",
 )
 
-AXIS_WEIGHTS: dict[str, float] = {
-    "source_credibility": 0.25,
-    "factual_density": 0.15,
-    "timeliness": 0.10,
-    "bias": 0.15,
-    "corroboration": 0.15,
-    "technical_depth": 0.10,
-    "source_diversity": 0.10,
-}
+# Weights are PRIVATE (open-core boundary, 2026-11-25): the blend is
+# the product. Imported by name so the public tree shows the shape.
 
 # Legacy factuality/source-reputation thresholds (bridge to ratings.py).
 FACTUALITY_VERIFIED_MIN = 75

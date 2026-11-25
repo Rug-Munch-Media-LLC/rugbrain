@@ -73,6 +73,22 @@ EXCHANGE_HINTS: tuple[str, ...] = (
     "exchange",
 )
 
+# Threshold values are PRIVATE (open-core boundary, 2026-11-25). Imported by name
+# so this module shows a threshold exists without publishing what it is.
+try:
+    from rugbrain_private import thresholds as _th
+except ModuleNotFoundError:  # open-core surface only: the method is not installed
+    # A guessed threshold silently mis-grades every record; fail visibly instead.
+    _th = None
+
+
+def _req(name: str) -> float:
+    """A private threshold, or a loud error — never a silent default."""
+    if _th is None:
+        raise RuntimeError(f"rugbrain_private is not installed; threshold {name} is not available")
+    return float(getattr(_th, name))
+
+
 #: Substrings that mark a privacy-protocol (mixer) address.
 MIXER_HINTS: tuple[str, ...] = (
     "tornado",
@@ -98,8 +114,6 @@ WHALE_HINTS: tuple[str, ...] = (
 
 #: Entity types that are flow-relevant on their own (from the label corpus).
 _FLOW_ENTITY_TYPES = frozenset({"malicious", "exploiter", "mixer", "exchange"})
-
-
 
 
 def classify_address(row: dict[str, Any]) -> str:
@@ -168,11 +182,11 @@ def whale_flow_summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
     tainted = counts["exploiter"] + counts["mixer"]
     flow_risk = round(tainted / total, 4) if total else 0.0
 
-    if flow_risk >= 0.5:
+    if flow_risk >= _req("FLOW_RISK_HIGH"):
         risk_level = "critical"
-    elif flow_risk >= 0.25:
+    elif flow_risk >= _req("FLOW_RISK_MEDIUM"):
         risk_level = "high"
-    elif flow_risk >= 0.1:
+    elif flow_risk >= _req("FLOW_RISK_LOW"):
         risk_level = "medium"
     else:
         risk_level = "low"

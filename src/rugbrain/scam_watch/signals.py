@@ -35,14 +35,30 @@ WEIGHTS = {
     "deployer_linkage": 0.35,
 }
 
+# Threshold values are PRIVATE (open-core boundary, 2026-11-25): the tuned cut-offs
+# are the product. Imported by name so the public tree shows a threshold exists
+# without revealing it. Absent package -> loud error, never a guessed default.
+try:
+    from rugbrain_private import thresholds as _th
+except ModuleNotFoundError:  # open-core surface only: the method is not installed
+    _th = None
+
+
+def _req(name: str) -> float:
+    """A private threshold, or a loud error - never a silent default."""
+    if _th is None:
+        raise RuntimeError(f"rugbrain_private is not installed; {name} is not available")
+    return float(getattr(_th, name))
+
+
 #: A token launched more than this before the video is not "fresh".
 NEW_TOKEN_WINDOW = timedelta(hours=72)
 
 #: Top-10 holders above this share is concentrated enough to flag.
-CONCENTRATION_THRESHOLD = 0.50
+CONCENTRATION_THRESHOLD = None  # private; use _req("CONCENTRATION_THRESHOLD")
 
 #: Buy or sell tax above this is treated as a transfer trap worth flagging.
-TAX_THRESHOLD_PCT = 10.0
+TAX_THRESHOLD_PCT = None  # private; use _req("TAX_THRESHOLD_PCT")
 
 
 def _address_signals(video: VideoMeta) -> list[Signal]:

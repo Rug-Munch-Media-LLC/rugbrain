@@ -36,14 +36,9 @@ from rugbrain import content_value_components as parts
 from rugbrain.content_dedupe_layers import NEAR_THRESHOLD, SEMANTIC_THRESHOLD
 
 #: Positive component weights. Sum == 1.0 (asserted in the test suite).
-WEIGHTS: Final[dict[str, float]] = {
-    "novelty": 0.22,
-    "source_diversity": 0.14,
-    "onchain_magnitude": 0.18,
-    "recency": 0.16,
-    "citation_strength": 0.12,
-    "reader_interest_prior": 0.18,
-}
+# Weights are PRIVATE (open-core boundary, 2026-11-25): the blend is
+# the product. Imported by name so the public tree shows the shape.
+from rugbrain_private.thresholds import WEIGHTS_CONTENT_VALUE as WEIGHTS
 
 #: Dedupe penalty weight, subtracted after the weighted sum.
 DEDUPE_WEIGHT: Final = 0.35

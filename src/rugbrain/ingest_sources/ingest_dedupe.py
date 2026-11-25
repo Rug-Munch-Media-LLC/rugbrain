@@ -18,12 +18,28 @@ import re
 from collections import defaultdict
 from typing import Any
 
+# Threshold values are PRIVATE (open-core boundary, 2026-11-25). Imported by name
+# so this module shows a threshold exists without publishing what it is.
+try:
+    from rugbrain_private import thresholds as _th
+except ModuleNotFoundError:  # open-core surface only: the method is not installed
+    # A guessed threshold silently mis-grades every record; fail visibly instead.
+    _th = None
+
+
+def _req(name: str) -> float:
+    """A private threshold, or a loud error — never a silent default."""
+    if _th is None:
+        raise RuntimeError(f"rugbrain_private is not installed; threshold {name} is not available")
+    return float(getattr(_th, name))
+
+
 #: Token-shingle size for near-duplicate detection. Three tokens is the
 #: smallest window that survives reordering inside a Telegram sentence.
 SHINGLE_SIZE = 3
 
 #: Jaccard similarity above which two messages are treated as the same story.
-DUP_THRESHOLD = 0.62
+DUP_THRESHOLD = None  # private; use _req("INGEST_DUP_THRESHOLD")
 
 #: Jaccard similarity above which two messages are treated as the same story.
 DUP_THRESHOLD = 0.62
@@ -94,6 +110,7 @@ def cluster_duplicates(messages: list[Any], *, threshold: float = DUP_THRESHOLD)
     everything else is compared by shingle Jaccard against the clusters built
     so far. Every message lands in exactly one cluster.
     """
+
     def fingerprint_of(message: Any) -> set[tuple[str, ...]]:
         return shingles(normalize_for_dedupe(message.text))
 

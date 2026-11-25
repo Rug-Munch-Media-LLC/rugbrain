@@ -6,6 +6,11 @@ from typing import Any
 
 import numpy as np
 
+try:
+    from rugbrain_private import signals as _priv_signals
+except ModuleNotFoundError:  # open-core surface only: the method is not installed
+    _priv_signals = None
+
 
 def embed_cluster_profile(cluster: dict[str, Any]) -> list[float]:
     """
@@ -71,28 +76,7 @@ def embed_cluster_profile(cluster: dict[str, Any]) -> list[float]:
 
     # ── Behavior classification (dims 30-49) ──
     signals = cluster.get("signals", cluster.get("behavior_signals", []))
-    signal_tags = [
-        "coordinated_trading",
-        "pump_and_dump",
-        "wash_trading",
-        "insider_trading",
-        "front_running",
-        "sandwich_attacks",
-        "arbitrage",
-        "liquidation_cascade",
-        "flash_loan_pattern",
-        "mixer_usage",
-        "tornado_cash",
-        "cex_deposit_pattern",
-        "dex_only",
-        "nft_wash",
-        "airdrop_farming",
-        "sybil_attack",
-        "bot_activity",
-        "mev_extraction",
-        "cross_chain_bridge",
-        "stablecoin_only",
-    ]
+    signal_tags = list(_priv_signals.BUNDLE_COORD_TRADING)
     for i, tag in enumerate(signal_tags):
         if tag in signals or tag in str(cluster.get("classification", "")):
             vec[30 + i] = 1.0

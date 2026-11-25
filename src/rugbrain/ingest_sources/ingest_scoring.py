@@ -10,66 +10,10 @@ from __future__ import annotations
 
 import re
 
+from rugbrain._seam_signals import signals as _priv_signals
+
 CATEGORY_RULES: list[tuple[str, tuple[str, ...]]] = [
-    (
-        "scam_caller",
-        ("scam", "fraud", "call out", "callout", "expose", "rug alert", "honeypot", "rugpull"),
-    ),
-    (
-        "shiller",
-        ("shill", "alpha caller", "calls", "100x", "gem", "moonshot", "degen", "ape", "pump"),
-    ),
-    (
-        "security",
-        ("security", "exploit", "hack", "certik", "blocksec", "cisa", "phishing", "audit"),
-    ),
-    (
-        "news",
-        (
-            "news",
-            "journal",
-            "times",
-            "post",
-            "wire",
-            "daily",
-            "broadcast",
-            "herald",
-            "media",
-            "feed",
-            "digest",
-        ),
-    ),
-    (
-        "data",
-        (
-            "data",
-            "analytics",
-            "onchain",
-            "on-chain",
-            "whale",
-            "defi",
-            "tvl",
-            "metrics",
-            "scanner",
-            "tracker",
-        ),
-    ),
-    (
-        "market",
-        (
-            "market",
-            "trading",
-            "signals",
-            "futures",
-            "perps",
-            "btc",
-            "eth",
-            "solana",
-            "crypto",
-            "coin",
-            "token",
-        ),
-    ),
+    (category, tuple(needles)) for category, needles in _priv_signals.INGEST_CATEGORY_RULES
 ]
 
 

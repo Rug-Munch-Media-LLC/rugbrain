@@ -26,6 +26,22 @@ import re
 from collections import Counter
 from typing import Any, Optional, cast
 
+# Threshold values are PRIVATE (open-core boundary, 2026-11-25). Imported by name
+# so this module shows a threshold exists without publishing what it is.
+try:
+    from rugbrain_private import thresholds as _th
+except ModuleNotFoundError:  # open-core surface only: the method is not installed
+    # A guessed threshold silently mis-grades every record; fail visibly instead.
+    _th = None
+
+
+def _req(name: str) -> float:
+    """A private threshold, or a loud error — never a silent default."""
+    if _th is None:
+        raise RuntimeError(f"rugbrain_private is not installed; threshold {name} is not available")
+    return float(getattr(_th, name))
+
+
 logger = logging.getLogger(__name__)
 
 # ── Stopwords (crypto-domain-aware) ────────────────────────────────────
@@ -511,7 +527,7 @@ class BM25Index:
             ):
                 score *= 1.5
 
-            if score > 0.01:
+            if score > _req("SPLADE_SCORE_FLOOR"):
                 entry = {
                     "id": doc_id,
                     "sparse_score": round(score, 6),
