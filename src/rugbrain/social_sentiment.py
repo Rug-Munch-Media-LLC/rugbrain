@@ -17,6 +17,8 @@ from typing import Any
 
 import httpx
 
+from rugbrain._seam_signals import signals as _priv_signals
+
 logger = logging.getLogger(__name__)
 
 # Config
@@ -25,22 +27,7 @@ POLL_INTERVAL = int(os.getenv("SOCIAL_POLL_INTERVAL", "120"))  # 2 min
 MAX_POSTS = int(os.getenv("SOCIAL_MAX_POSTS", "20"))
 
 # Scam signal keywords
-SCAM_KEYWORDS = [
-    "rug",
-    "honeypot",
-    "scam",
-    "exit scam",
-    "pulled liquidity",
-    "can't sell",
-    "cannot sell",
-    "locked liquidity",
-    "hacked",
-    "exploit",
-    "drain",
-    "fake",
-    "malicious",
-    "phishing",
-]
+SCAM_KEYWORDS = list(_priv_signals.SOCIAL_SENTIMENT_SIGNALS)
 
 # High-value crypto Twitter accounts to track
 TRACKED_ACCOUNTS = [

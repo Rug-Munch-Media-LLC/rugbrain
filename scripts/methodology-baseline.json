@@ -1,9 +1,8 @@
 {
 	"rules": {
-		"signal-list": 13,
 		"magic-threshold": 12
 	},
-	"total": 25,
+	"total": 12,
 	"reasons": [
 		{
 			"date": "2026-10-28",
@@ -31,44 +30,19 @@
 			"date": "2026-11-25",
 			"rules": {},
 			"reason": "rugbrain is `public_oss` per OPEN-CORE-POLICY.json, and 44 pre-existing findings exist on main: 26 magic-threshold and 13 signal-list in 15 modules (bundle_cluster_p1/2/3, confidence_scorer, dashboard, discord_scraper, evaluation, journalism, near_dup, pattern_matching, social_sentiment, splade_bm25, whale_flow, youtube_ingester, cross_chain). This baseline freezes that debt so commits can land while the method is moved behind the private-package seam. It is a RATCHET: the count may only fall. The boundary and the seam are in this same change \u2014 src/rugbrain_private/ plus pyproject `include = [\"rugbrain\", \"rugbrain.*\"]`, guarded by tests/test_open_core_boundary.py. Moving the 15 files behind it must land as its own commit with import rewiring and a green suite. Do not raise this baseline. Every entry here is published detection method (thresholds 0.92/0.30/0.10/0.50 and signal vocabularies such as coordinated_buy, round_numbers, gas_price_clustering) and each one must reach zero by moving into the private package, not by being accepted."
+		},
+		{
+			"date": "2026-11-25",
+			"rules": {},
+			"reason": "`fix/signal-lists-private` extracts the last 8 `signal-list` findings into `src/rugbrain_private/signals.py`, so the count falls 8 -> 0 and the repo total falls 20 -> 12 (the 12 remaining are `magic-threshold` findings, untouched here). These are PRE-EXISTING findings, not new ones: every flagged list exists on `origin/main` and was frozen by the 2026-10-28 baseline. This change moves the lists behind the open-core seam \u2014 it publishes no new method and reveals nothing that was not already published. Each extracted list is a verbatim copy of the original assignment, produced by `ast.literal_eval` on `origin/main` rather than retyped, and then diffed back against it: `BUNDLE_FINGERPRINT` 16, `BUNDLE_CLASS_TAGS` 16, `BUNDLE_COORD_TRADING` 20, `CROSS_CHAIN_SIGNALS` 15, `JOURNALISM_SIGNALS` 9, `SOCIAL_SENTIMENT_SIGNALS` 14, `EVALUATION_SIGNALS` 4, `SCAM_WATCH_SIGNAL_CODES` 10, `INGEST_CATEGORY_RULES` 6 categories / 57 needles, `MULTI_CHAIN_SCAM_SIGNALS` 12 \u2014 all equal to `origin/main`, item for item. This matters because the previous attempt truncated a 16-item list to 5 and dropped the loop that consumed it. The private package's own copies of these lists were also truncated (5 of 15, 5 of 9, 5 of 14, 5 of 10, 5 of 12); they are regenerated here in full and `ITEM_COUNTS` records each length so the boundary test can assert it. The ratchet direction is unchanged: this lowers the signal-list ceiling to 0 and no threshold may rise. The remaining 12 magic-threshold findings stay frozen at 12 and still need their own extraction."
 		}
 	],
 	"files": {
-		"src/rugbrain/bundle_cluster_p1.py": {
-			"signal-list": 2
-		},
-		"src/rugbrain/bundle_cluster_p3.py": {
-			"signal-list": 2
-		},
 		"src/rugbrain/dashboard.py": {
 			"magic-threshold": 4
 		},
-		"src/rugbrain/evaluation.py": {
-			"signal-list": 1
-		},
 		"src/rugbrain/youtube_ingester.py": {
 			"magic-threshold": 1
-		},
-		"src/rugbrain/bundle_cluster_p2.py": {
-			"signal-list": 1
-		},
-		"src/rugbrain/cross_chain.py": {
-			"signal-list": 1
-		},
-		"src/rugbrain/journalism.py": {
-			"signal-list": 1
-		},
-		"src/rugbrain/social_sentiment.py": {
-			"signal-list": 1
-		},
-		"src/rugbrain/scam_watch/models.py": {
-			"signal-list": 1
-		},
-		"src/rugbrain/ingest_sources/ingest_scoring.py": {
-			"signal-list": 1
-		},
-		"src/rugbrain/ingest_sources/tg_preview.py": {
-			"signal-list": 1
 		},
 		"src/rugbrain/ingest_sources/ingest_dedupe.py": {
 			"magic-threshold": 1
@@ -81,9 +55,6 @@
 		},
 		"src/rugbrain/sentiment_engine_pkg/aggregate.py": {
 			"magic-threshold": 1
-		},
-		"scripts/ingest_multi_chain_scams.py": {
-			"signal-list": 1
 		},
 		"scripts/good_bad_contracts_data.py": {
 			"magic-threshold": 2

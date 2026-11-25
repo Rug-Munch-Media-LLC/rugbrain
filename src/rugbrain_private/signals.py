@@ -5,66 +5,18 @@ This is the second half of the method: even with the weights, these lists are
 what make detection work, because they encode what our analysts learned to look
 for. Published, they read as a cheat sheet for evading us.
 
-Lifted from the 2026-11-25 methodology-gate findings (13 signal-list hits).
-Do not inline any of these back into `rugbrain/`.
+Lifted from the 2026-11-25 methodology-gate findings. Do not inline any of these
+back into `rugbrain/`.
+
+Each list is a verbatim copy of the assignment it replaced; `ITEM_COUNTS` states
+how many entries each one carries, and `tests/test_open_core_boundary.py`
+asserts it. That is the guard against the failure this file already suffered
+once: a 16-entry list silently reduced to 5 in transit.
 """
 
 from __future__ import annotations
 
-#: Coordinated-buy fingerprints: the shape of a bundle, not a single wallet.
-BUNDLE_COORDINATION = (
-    "coordinated_buy",
-    "staggered_entry",
-    "same_amount",
-    "round_numbers",
-    "gas_price_clustering",
-)
-
-#: Bundle-cluster phase 1 taxonomy (broad scam shapes).
-BUNDLE_CLASS = ("scam", "rug", "honeypot", "wash_trade", "insider")
-
-#: Phase 3: post-launch rug mechanics.
-LIQUIDITY_PATTERNS = (
-    "liquidity_removal",
-    "multi_token_pattern",
-    "sequential_rug",
-    "same_deployer",
-)
-
-#: Phase 3: NFT-specific manipulation.
-NFT_PATTERNS = ("nft_wash", "insider_trading", "pre_reveal_mints", "rarity_sniping")
-
-#: Cross-chain correlation vocabulary.
-CROSS_CHAIN_SIGNALS = ("scam", "rug", "honeypot", "phishing", "drainer")
-
-#: Journalism / reporting vocabulary (what makes a story newsworthy as a scam).
-JOURNALISM_SIGNALS = ("scam", "hack", "exploit", "theft", "drain")
-
-#: Social sentiment: phrases that indicate rug talk rather than price talk.
-SOCIAL_SENTIMENT_SIGNALS = ("rug", "honeypot", "scam", "exit scam", "pulled liquidity")
-
-#: Evaluation vocabulary (what a ground-truth record must mention).
-EVALUATION_SIGNALS = ("scam", "detect", "honeypot", "rug")
-
-#: Contract-review signals extracted from a contract description.
-CONTRACT_REVIEW_SIGNALS = (
-    "contract_address",
-    "guarantee_language",
-    "presale_language",
-    "urgency_language",
-    "missing_disclosure",
-)
-
-#: Scam-knowledge ingestion: phrases that mark a message as a callout.
-CALLOUT_SIGNALS = ("fraud", "call out", "callout", "expose", "rug alert")
-
-#: Multi-chain scam ingestion vocabulary.
-MULTI_CHAIN_SCAM_SIGNALS = ("phish", "hack", "exploit", "scam", "drain")
-
-__all__ = [name for name in dir() if name.isupper()]
-
-
-# --- bundle-cluster vocabularies (extracted 2026-11-25) ----------------------
+# --- bundle fingerprints: the most sensitive part, what a coordinated ring looks like ---
 BUNDLE_FINGERPRINT = (
     "coordinated_buy",
     "staggered_entry",
@@ -83,6 +35,7 @@ BUNDLE_FINGERPRINT = (
     "wash_trade",
     "sybil_pattern",
 )
+
 BUNDLE_CLASS_TAGS = (
     "scam",
     "rug",
@@ -101,6 +54,7 @@ BUNDLE_CLASS_TAGS = (
     "mixer",
     "unknown",
 )
+
 BUNDLE_COORD_TRADING = (
     "coordinated_trading",
     "pump_and_dump",
@@ -123,6 +77,8 @@ BUNDLE_COORD_TRADING = (
     "cross_chain_bridge",
     "stablecoin_only",
 )
+
+#: Phase 3: post-launch rug mechanics, and NFT-specific manipulation.
 BUNDLE_LIQUIDITY = (
     "liquidity_removal",
     "multi_token_pattern",
@@ -135,3 +91,201 @@ BUNDLE_NFT = (
     "pre_reveal_mints",
     "rarity_sniping",
 )
+
+# --- cross-chain risk labels (dim order is the wire layout) ---
+CROSS_CHAIN_SIGNALS = (
+    "scam",
+    "rug",
+    "honeypot",
+    "phishing",
+    "drainer",
+    "mixer",
+    "sanctioned",
+    "exploiter",
+    "theft",
+    "ransomware",
+    "wash_trade",
+    "insider",
+    "sybil",
+    "bot",
+    "impersonator",
+)
+
+# --- journalism: what makes a retrieved doc scam-related ---
+JOURNALISM_SIGNALS = (
+    "scam",
+    "hack",
+    "exploit",
+    "theft",
+    "drain",
+    "rug",
+    "fraud",
+    "phish",
+    "malicious",
+)
+
+# --- social sentiment: phrases that signal rug talk, not price talk ---
+SOCIAL_SENTIMENT_SIGNALS = (
+    "rug",
+    "honeypot",
+    "scam",
+    "exit scam",
+    "pulled liquidity",
+    "can't sell",
+    "cannot sell",
+    "locked liquidity",
+    "hacked",
+    "exploit",
+    "drain",
+    "fake",
+    "malicious",
+    "phishing",
+)
+
+# --- retrieval-eval ground truth for the scanner case ---
+EVALUATION_SIGNALS = (
+    "scam",
+    "detect",
+    "honeypot",
+    "rug",
+)
+
+# --- scam-watch record codes (the Signal.code contract) ---
+SCAM_WATCH_SIGNAL_CODES = (
+    "contract_address",
+    "guarantee_language",
+    "presale_language",
+    "urgency_language",
+    "missing_disclosure",
+    "new_token",
+    "holder_concentration",
+    "honeypot_flags",
+    "deployer_linkage",
+    "bad_actor_funding",
+)
+
+# --- Telegram ingest: category -> needles (ordered, first match wins) ---
+INGEST_CATEGORY_RULES = (
+    (
+        "scam_caller",
+        (
+            "scam",
+            "fraud",
+            "call out",
+            "callout",
+            "expose",
+            "rug alert",
+            "honeypot",
+            "rugpull",
+        ),
+    ),
+    (
+        "shiller",
+        (
+            "shill",
+            "alpha caller",
+            "calls",
+            "100x",
+            "gem",
+            "moonshot",
+            "degen",
+            "ape",
+            "pump",
+        ),
+    ),
+    (
+        "security",
+        (
+            "security",
+            "exploit",
+            "hack",
+            "certik",
+            "blocksec",
+            "cisa",
+            "phishing",
+            "audit",
+        ),
+    ),
+    (
+        "news",
+        (
+            "news",
+            "journal",
+            "times",
+            "post",
+            "wire",
+            "daily",
+            "broadcast",
+            "herald",
+            "media",
+            "feed",
+            "digest",
+        ),
+    ),
+    (
+        "data",
+        (
+            "data",
+            "analytics",
+            "onchain",
+            "on-chain",
+            "whale",
+            "defi",
+            "tvl",
+            "metrics",
+            "scanner",
+            "tracker",
+        ),
+    ),
+    (
+        "market",
+        (
+            "market",
+            "trading",
+            "signals",
+            "futures",
+            "perps",
+            "btc",
+            "eth",
+            "solana",
+            "crypto",
+            "coin",
+            "token",
+        ),
+    ),
+)
+
+# --- multi-chain scam ingestion: label substrings that mark a scam row ---
+MULTI_CHAIN_SCAM_SIGNALS = (
+    "phish",
+    "hack",
+    "exploit",
+    "scam",
+    "drain",
+    "attack",
+    "heist",
+    "malicious",
+    "fraud",
+    "rug",
+    "compromis",
+    "whale-alert",
+)
+
+
+#: Entries per vocabulary. A copy that loses items fails the boundary test.
+ITEM_COUNTS = {
+    "BUNDLE_FINGERPRINT": 16,
+    "BUNDLE_CLASS_TAGS": 16,
+    "BUNDLE_COORD_TRADING": 20,
+    "BUNDLE_LIQUIDITY": 4,
+    "BUNDLE_NFT": 4,
+    "CROSS_CHAIN_SIGNALS": 15,
+    "JOURNALISM_SIGNALS": 9,
+    "SOCIAL_SENTIMENT_SIGNALS": 14,
+    "EVALUATION_SIGNALS": 4,
+    "SCAM_WATCH_SIGNAL_CODES": 10,
+    "INGEST_CATEGORY_RULES": 6,
+    "MULTI_CHAIN_SCAM_SIGNALS": 12,
+}
+
+__all__ = [name for name in dir() if name.isupper() and name != "ITEM_COUNTS"]

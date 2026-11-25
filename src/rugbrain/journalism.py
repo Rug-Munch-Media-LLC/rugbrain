@@ -20,7 +20,10 @@ import logging
 from datetime import UTC, datetime
 from typing import Any
 
+from rugbrain._seam_signals import signals as _priv_signals
+
 logger = logging.getLogger(__name__)
+
 
 # Collections relevant to journalism research
 _COLLECTIONS = ["threat_intel_v2", "rmi_agent_memory", "rmi_community"]
@@ -268,17 +271,7 @@ def _classify_related_scams(results: list[dict[str, Any]], topic: str) -> list[d
         severity = r.get("severity", r.get("payload", {}).get("severity", "medium"))
 
         # Check if this is scam-related content
-        scam_keywords = [
-            "scam",
-            "hack",
-            "exploit",
-            "theft",
-            "drain",
-            "rug",
-            "fraud",
-            "phish",
-            "malicious",
-        ]
+        scam_keywords = list(_priv_signals.JOURNALISM_SIGNALS)
         if any(kw in content.lower() for kw in scam_keywords):
             scams.append(
                 {

@@ -33,26 +33,16 @@ from typing import Any
 import httpx
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from rugbrain._seam_signals import signals as _priv_signals
+
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger("ingest_multi_chain_scams")
+
 
 DATA_DIR = os.path.join(os.path.dirname(__file__), "..", "data")
 RAG_API = "http://localhost:8000/api/v1/rag/ingest"
 
-SCAM_LABEL_KEYWORDS = [
-    "phish",
-    "hack",
-    "exploit",
-    "scam",
-    "drain",
-    "attack",
-    "heist",
-    "malicious",
-    "fraud",
-    "rug",
-    "compromis",
-    "whale-alert",
-]
+SCAM_LABEL_KEYWORDS = list(_priv_signals.MULTI_CHAIN_SCAM_SIGNALS)
 
 
 def make_doc_id(collection: str, key: str) -> str:
