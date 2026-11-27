@@ -29,6 +29,17 @@ rag_chunking:
     chunk_size: 1024
     overlap: 0.05
     max_chars: 1280
+  # 2026-11-19: the t.me/s web-scrape ingest writes to `social_intel`, which had no
+  # entry, so rugbrain-tgweb raised ChunkingConfigError AFTER a successful run and
+  # the unit reported failure with nothing ingested. It is the same content as
+  # social_post -- social posts, collected accountlessly from the public web view
+  # instead of the API -- so it inherits that entry verbatim rather than inventing
+  # a second set of numbers.
+  social_intel:
+    strategy: fixed
+    chunk_size: 1024
+    overlap: 0.05
+    max_chars: 1280
   market_data:
     strategy: semantic    # falls back to recursive
     chunk_size: 1200
