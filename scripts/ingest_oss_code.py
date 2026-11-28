@@ -120,8 +120,8 @@ def main():
     if key:
         emb_url, emb_key, model = f"{base}/embeddings", key, "Qwen/Qwen3-Embedding-8B"
     else:
-        emb_url, emb_key = "http://127.0.0.1:8024/v1/embeddings", "local"
-        model = hc.get("http://127.0.0.1:8024/v1/models").json()["data"][0]["id"]
+        emb_url, emb_key = "http://127.0.0.1:8004/v1/embeddings", "local"
+        model = hc.get("http://127.0.0.1:8004/v1/models").json()["data"][0]["id"]
     print(f"LANE {emb_url} model={model} key={'sf' if key else 'local'}")
 
     def embed(texts):

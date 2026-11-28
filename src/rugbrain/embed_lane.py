@@ -49,7 +49,7 @@ class Lane:
 LANES: dict[str, Lane] = {
     "local": Lane(
         "local",
-        os.getenv("EMBED_LOCAL_URL", "http://127.0.0.1:8024/v1/embeddings"),
+        os.getenv("EMBED_LOCAL_URL", "http://127.0.0.1:8004/v1/embeddings"),
         os.getenv("EMBED_LOCAL_MODEL", "qwen3-embedding-8b"),
         "EMBED_LOCAL_API_KEY",
         LANE_KEY_FILE,

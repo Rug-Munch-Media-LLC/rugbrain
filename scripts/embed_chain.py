@@ -110,7 +110,7 @@ def _local_lane() -> Lane:
         headers["Authorization"] = f"Bearer {key}"
     return Lane(
         name="local",
-        url=endpoint(os.getenv("QWEN_EMBED_URL", "http://127.0.0.1:8024/v1")),
+        url=endpoint(os.getenv("QWEN_EMBED_URL", "http://127.0.0.1:8004/v1")),
         model=os.getenv("RAG_EMBED_MODEL", "qwen3-embedding-8b"),
         headers=headers,
         timeout=float(os.getenv("RAG_EMBED_TIMEOUT", "300")),
