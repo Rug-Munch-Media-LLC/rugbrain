@@ -37,7 +37,7 @@ logger = logging.getLogger(__name__)
 # Compat spellings: older callers and docs import these from here.
 EMBED_DIM = CORPUS_DIM
 QWEN_EMBED_DIM = CORPUS_DIM
-QWEN_EMBED_URL = os.getenv("QWEN_EMBED_URL", "http://127.0.0.1:8024/v1").rstrip("/")
+QWEN_EMBED_URL = os.getenv("QWEN_EMBED_URL", "http://127.0.0.1:8004/v1").rstrip("/")
 
 # Statuses that will not fix themselves inside one sweep: park the lane.
 _PERMANENT = frozenset({401, 402, 403})

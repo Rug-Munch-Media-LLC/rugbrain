@@ -137,7 +137,7 @@ def main() -> int:
         if not base:
             raise SystemExit(
                 "ABORT: no corpus-valid 4096-d embed lane answered "
-                "(siliconflow.com Qwen3-Embedding-8B, local :8024) - never a 1024-d fallback")
+                "(siliconflow.com Qwen3-Embedding-8B, local :8004) - :8024 is the 1024 memory lane and is never a corpus fallback")
         cap = int(os.environ.get("DEFI_CAP", "350"))
         results = [ingest_one(name, REPOS[name], client, base, key, cap) for name in protocols]
         print(json.dumps({"lane": base, "lane_model": model, "dim": dim, "cap": cap,

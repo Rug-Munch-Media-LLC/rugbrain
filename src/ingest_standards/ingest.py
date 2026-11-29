@@ -19,8 +19,16 @@ from typing import Any
 
 from parse import detect_licence, eip_records, sol_records
 
-QDRANT = "http://127.0.0.1:6333"
-EMBED = "http://127.0.0.1:8024/v1/embeddings"
+# :6333 has NO listener on this host; only :6334 does. The previous value made
+# every run fail at the first collection check, so standards_eips and
+# standards_solana were never created - a script that could not run looked
+# like a corpus that had nothing to say.
+QDRANT = os.getenv("QDRANT_URL", "http://127.0.0.1:6334")
+# :8024 is the MEMORY lane (Qwen3-Embedding-0.6B, 1024-dim). The corpus lane is
+# :8004 (Qwen3-Embedding-8B, 4096-dim) - see rugbrain/src/rugbrain/embeddings_pkg/
+# config.py, which states the contract and warns about exactly this inversion.
+# Embedding corpus text at 1024 would put two vector spaces in one store.
+EMBED = os.getenv("QWEN_EMBED_URL", "http://127.0.0.1:8004/v1").rstrip("/") + "/embeddings"
 EIPS_COLL, SOL_COLL = "standards_eips", "standards_solana"
 EIPS_SHA = "7372d10a457b29eceb02cd052345af165de1fb60"
 QUERIES = [
